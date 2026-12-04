@@ -23,6 +23,34 @@ const OUT_GLB = path.join(OUT_DIR, 'yas-marina-2026.glb');
 const OUT_CENTERLINE = path.join(OUT_DIR, 'centerline.json');
 const OUT_PITLANE = path.join(OUT_DIR, 'pitlane.json');
 const OUT_META = path.join(OUT_DIR, 'metadata.json');
+// Yas Marina realism fixes (see fixes/README.md): page-side geometry builder + data traced from satellite imagery
+const FIX_DIR = path.join(ROOT, 'fixes');
+const FIX_PAGE_JS = path.join(FIX_DIR, 'yas-page-fixes.js');
+const FIX_DATA = path.join(FIX_DIR, 'yas-trace.json');
+
+// Small, asserted text patches applied to web/index.html as it is served (the file on disk is never changed).
+// They only expose internals to the fix stage and add Yas-specific table entries; other circuits are untouched.
+const HTML_PATCHES = [
+  // expose THREE + mergeGeometries to the fix stage
+  ["import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';",
+   "import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';\nwindow.__THREE = THREE; window.__mergeGeometries = mergeGeometries;"],
+  // 1.2: Turn 9 banking table entry is injected from fixes data (window.__YAS_BANKING)
+  ["const BANKING = { 'nl-1948'", "const BANKING = { ...(window.__YAS_BANKING || {}), 'nl-1948'"],
+  // 5.3: per-point pit-lane half width (full-width box section, narrower entry/exit roads)
+  ["  const pitRampW = k => {", "  const pitRampW = k => {\n    if (T.pitHW && pitPts) { const kk = Math.max(0, Math.min(T.pitHW.length - 1, k)); const edge = Math.min(k, pitPts.length - 1 - k); const f = edge >= 10 ? 1 : .72 + .28 * Math.sin((edge / 10) * Math.PI * .5); return T.pitHW[kk] * f; }"],
+  // expose surface-height helper, barrier offsets and pit data to the fix stage
+  ["  world = { meta, P, sim, group, sky, envRT, osmReport, minY, H,",
+   "  world = { ySurf, nearest, pitPts, pitElev, pitTuMask, PITW, pitRampW, osmBarL, osmBarR, meta, P, sim, group, sky, envRT, osmReport, minY, H,"],
+];
+function patchedIndexHtml() {
+  let html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
+  for (const [a, b] of HTML_PATCHES) {
+    const c = html.split(a).length - 1;
+    if (c !== 1) throw new Error(`index.html patch anchor found ${c}x (expected 1): ${a.slice(0, 80)}`);
+    html = html.replace(a, () => b);
+  }
+  return html;
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -37,7 +65,12 @@ const MIME = {
 function startServer() {
   const srv = http.createServer((req, res) => {
     const clean = req.url.split('?')[0];
-    const fp = path.join(WEB, clean === '/' ? 'index.html' : clean);
+    if (clean === '/' || clean === '/index.html') {
+      res.writeHead(200, { 'Content-Type': MIME['.html'] });
+      res.end(patchedIndexHtml());
+      return;
+    }
+    const fp = path.join(WEB, clean);
     if (!fs.existsSync(fp) || fs.statSync(fp).isDirectory()) {
       res.writeHead(404);
       res.end('Not found');
@@ -48,6 +81,53 @@ function startServer() {
   });
   return new Promise(resolve => srv.listen(0, '127.0.0.1', () => resolve(srv)));
 }
+
+  // Semantic layer names matching the exact 41 meshes in buildWorld() for Yas Marina (ae-2009)
+  // (Skip mesh 33 = flat 2D contact drop-shadow quad under the island)
+  const LAYER_NAMES = {
+    0: 'MainTrack_Asphalt',
+    1: 'MainTrack_WhiteLines',
+    2: 'MainTrack_Kerbs',
+    3: 'PitLane_Asphalt',
+    4: 'PitLane_WhiteLines',
+    5: 'PitLane_Walls',
+    6: 'PitLane_Kerbs',
+    7: 'Turn1Tunnel_PortalsAndWalls',
+    8: 'Turn1Tunnel_Interior',
+    9: 'StartFinish_Line',
+    10: 'StartGrid_Boxes',
+    11: 'StartGantry_PostLeft',
+    12: 'StartGantry_PostRight',
+    13: 'StartGantry_Beam',
+    14: 'StartGantry_Lights',
+    15: 'Floodlights_Poles',
+    16: 'Floodlights_Heads',
+    17: 'Terrain_Island',
+    18: 'Env_Grass',
+    19: 'Env_GreyRunoff',
+    20: 'Env_AltTrackAsphalt',
+    21: 'Env_YasBlueRunoff',
+    22: 'Env_PitEntrySandGore',
+    23: 'Env_Kerbs_Red',
+    24: 'Env_Kerbs_White',
+    25: 'Env_Kerbs_Green',
+    26: 'Barriers_Concrete',
+    27: 'Barriers_Armco',
+    28: 'Barriers_RedTecpro',
+    29: 'Barriers_WhiteTecpro',
+    30: 'Barriers_CatchFencing',
+    31: 'Terrain_CrustSkirt',
+    32: 'Terrain_BottomCap',
+    33: null, // skip 2D drop shadow quad
+    34: 'Buildings_Walls',
+    35: 'Buildings_Roofs',
+    36: 'Buildings_Trim',
+    37: 'Buildings_Glass',
+    38: 'Buildings_Garages',
+    39: 'PalmTrees_Trunks',
+    40: 'PalmTrees_Fronds',
+  };
+
 
 function pad4(buf, padByte = 0) {
   const rem = buf.length % 4;
@@ -272,7 +352,10 @@ function buildGlb(sceneData) {
   const pg = await br.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
   pg.on('pageerror', e => errors.push(e.message));
-  pg.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  pg.on('console', m => { if (m.type() === 'error') errors.push(m.text()); else if (m.text().startsWith('[yas]')) console.log(m.text()); });
+  // Inject fix data + page-side fix module before any page script runs (hooks window.TRACKS for the ae-2009 record)
+  const fixData = fs.existsSync(FIX_DATA) ? JSON.parse(fs.readFileSync(FIX_DATA, 'utf8')) : {};
+  if (fs.existsSync(FIX_PAGE_JS)) await pg.addInitScript({ content: `window.__YAS_DATA = ${JSON.stringify(fixData)};\n` + fs.readFileSync(FIX_PAGE_JS, 'utf8') });
 
   await pg.goto(`http://127.0.0.1:${port}/#abu-dhabi`, { waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => document.getElementById('loading').classList.contains('hide'), { timeout: 60000 });
@@ -281,6 +364,14 @@ function buildGlb(sceneData) {
   if (errors.length) {
     throw new Error('Runtime errors loading Yas Marina: ' + errors.join('; '));
   }
+
+  // Name the 41 meshes buildWorld() produced (by build order), then apply the Yas Marina fix stage on named layers.
+  const fixReport = await pg.evaluate((LAYER_NAMES) => {
+    let i = 0;
+    window.__f1.world.group.traverse(o => { if (!o.isMesh) return; const nm = LAYER_NAMES[i++]; o.name = nm === null ? '__skip' : (nm || `Layer_${i - 1}`); });
+    return window.__yasApplyFixes ? window.__yasApplyFixes(window.__f1.world) : null;
+  }, LAYER_NAMES);
+  if (errors.length) throw new Error('Runtime errors in Yas fix stage: ' + errors.join('; '));
 
   // Extract exact visible meshes, textures, centerline & pitlane directly from live Three.js world
   const extracted = await pg.evaluate(() => {
@@ -309,52 +400,6 @@ function buildGlb(sceneData) {
       }
       return btoa(bin);
     }
-
-    // Semantic layer names matching the exact 41 meshes in buildWorld() for Yas Marina (ae-2009)
-    // (Skip mesh 33 = flat 2D contact drop-shadow quad under the island)
-    const LAYER_NAMES = {
-      0: 'MainTrack_Asphalt',
-      1: 'MainTrack_WhiteLines',
-      2: 'MainTrack_Kerbs',
-      3: 'PitLane_Asphalt',
-      4: 'PitLane_WhiteLines',
-      5: 'PitLane_Walls',
-      6: 'PitLane_Kerbs',
-      7: 'Turn1Tunnel_PortalsAndWalls',
-      8: 'Turn1Tunnel_Interior',
-      9: 'StartFinish_Line',
-      10: 'StartGrid_Boxes',
-      11: 'StartGantry_PostLeft',
-      12: 'StartGantry_PostRight',
-      13: 'StartGantry_Beam',
-      14: 'StartGantry_Lights',
-      15: 'Floodlights_Poles',
-      16: 'Floodlights_Heads',
-      17: 'Terrain_Island',
-      18: 'Env_Grass',
-      19: 'Env_GreyRunoff',
-      20: 'Env_AltTrackAsphalt',
-      21: 'Env_YasBlueRunoff',
-      22: 'Env_PitEntrySandGore',
-      23: 'Env_Kerbs_Red',
-      24: 'Env_Kerbs_White',
-      25: 'Env_Kerbs_Green',
-      26: 'Barriers_Concrete',
-      27: 'Barriers_Armco',
-      28: 'Barriers_RedTecpro',
-      29: 'Barriers_WhiteTecpro',
-      30: 'Barriers_CatchFencing',
-      31: 'Terrain_CrustSkirt',
-      32: 'Terrain_BottomCap',
-      33: null, // skip 2D drop shadow quad
-      34: 'Buildings_Walls',
-      35: 'Buildings_Roofs',
-      36: 'Buildings_Trim',
-      37: 'Buildings_Glass',
-      38: 'Buildings_Garages',
-      39: 'PalmTrees_Trunks',
-      40: 'PalmTrees_Fronds',
-    };
 
     const textures = [];
     const texMap = new Map();
@@ -462,8 +507,8 @@ function buildGlb(sceneData) {
       let vis = true, p = o;
       while (p) { if (!p.visible) { vis = false; break; } p = p.parent; }
       if (!vis) return;
-      const name = LAYER_NAMES[myIdx] !== undefined ? LAYER_NAMES[myIdx] : `Layer_${myIdx}`;
-      if (name === null) return;
+      const name = o.name || `Layer_${myIdx}`;
+      if (name === '__skip') return;
 
       const g = o.geometry;
       const mat = Array.isArray(o.material) ? o.material[0] : o.material;
