@@ -9,14 +9,16 @@
  *
  * Units: 1.0 = 1 metre (true 1:1 scale), Y-up, -Z = north, XZ centered at (0, 0).
  */
-const { chromium } = require('playwright-core');
+let chromium;
+try { ({ chromium } = require('playwright-core')); } catch (e) { ({ chromium } = require('playwright')); }
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const ROOT = path.resolve(__dirname, '..');
+// Package root = the folder this script sits in (it holds web/ and the yas-marina-2026/ output package).
+const ROOT = __dirname;
 const WEB = path.join(ROOT, 'web');
-const OUT_DIR = path.join(ROOT, 'exports', 'yas-marina-2026');
+const OUT_DIR = path.join(ROOT, 'yas-marina-2026');
 const OUT_GLB = path.join(OUT_DIR, 'yas-marina-2026.glb');
 const OUT_CENTERLINE = path.join(OUT_DIR, 'centerline.json');
 const OUT_PITLANE = path.join(OUT_DIR, 'pitlane.json');
