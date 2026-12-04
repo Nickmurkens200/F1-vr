@@ -41,6 +41,13 @@ const HTML_PATCHES = [
   // 5.3: pit wall follows the per-point pit width (track-side edge), fast-lane line sits between fast and working lane
   ["const o = s0 * (PITW + .35)", "const o = s0 * (pitRampW(k) + .35)"],
   ["const fastLine = band(() => -.11, () => .11,", "const fastLine = band(k => (T.pitFL ? T.pitFL[k] : 0) - .11, k => (T.pitFL ? T.pitFL[k] : 0) + .11,"],
+  // Track rebuilt to the QGIS traces: per-track half width (T.W) and a per-point half-width profile (T.hw)
+  ["const P = buildPath(T.p, 2), n = P.n, W = meta.W",
+   "const P = buildPath(T.p, 2), n = P.n, W = T.W || meta.W; if (T.hw) { P.W0 = W; P.hwArr = new Float64Array(n); for (let i = 0; i < n; i++) P.hwArr[i] = T.hw[Math.min(T.hw.length - 1, Math.round(i / n * T.hw.length))]; }"],
+  // strip(): map the nominal cross-section (edge at W) onto the real edge (hw): the last 3 m inside the edge and
+  // everything outside it keep their distance to the edge, the rest of the asphalt scales.
+  ["      const [lat, h, hex] = cs[k], o = (r * nc + k);\n      pos[o * 3] = P.x[i] + P.nx[i] * lat; pos[o * 3 + 1] = P.y[i] + h + (P.bt ? P.bt[i] * Math.max(-P.bankLim, Math.min(P.bankLim, lat)) : 0); pos[o * 3 + 2] = P.z[i] + P.nz[i] * lat;",
+   "      const [lat, h, hex] = cs[k], o = (r * nc + k);\n      let lr = lat; if (P.hwArr) { const W0 = P.W0, hw = P.hwArr[i], a = Math.abs(lat), sg = Math.sign(lat); lr = a >= W0 - 3 ? sg * (a - W0 + hw) : lat * (hw - 3) / (W0 - 3); }\n      pos[o * 3] = P.x[i] + P.nx[i] * lr; pos[o * 3 + 1] = P.y[i] + h + (P.bt ? P.bt[i] * Math.max(-P.bankLim, Math.min(P.bankLim, lr)) : 0); pos[o * 3 + 2] = P.z[i] + P.nz[i] * lr;"],
   // expose surface-height helper, barrier offsets and pit data to the fix stage
   ["  world = { meta, P, sim, group, sky, envRT, osmReport, minY, H,",
    "  world = { ySurf, nearest, pitPts, pitElev, pitTuMask, PITW, pitRampW, osmBarL, osmBarR, meta, P, sim, group, sky, envRT, osmReport, minY, H,"],
@@ -358,6 +365,8 @@ function buildGlb(sceneData) {
   pg.on('console', m => { if (m.type() === 'error') errors.push(m.text()); else if (m.text().startsWith('[yas]')) console.log(m.text()); });
   // Inject fix data + page-side fix module before any page script runs (hooks window.TRACKS for the ae-2009 record)
   const fixData = fs.existsSync(FIX_DATA) ? JSON.parse(fs.readFileSync(FIX_DATA, 'utf8')) : {};
+  const FIX_ENV = path.join(FIX_DIR, 'yas-traced-env.json');
+  if (fs.existsSync(FIX_ENV)) fixData.tracedEnv = JSON.parse(fs.readFileSync(FIX_ENV, 'utf8'));
   if (fs.existsSync(FIX_PAGE_JS)) await pg.addInitScript({ content: `window.__YAS_DATA = ${JSON.stringify(fixData)};\n` + fs.readFileSync(FIX_PAGE_JS, 'utf8') });
 
   await pg.goto(`http://127.0.0.1:${port}/#abu-dhabi`, { waitUntil: 'domcontentloaded' });
@@ -391,8 +400,10 @@ function buildGlb(sceneData) {
       if (P.z[i] < minZ) minZ = P.z[i];
       if (P.z[i] > maxZ) maxZ = P.z[i];
     }
-    const ox = Math.round(((minX + maxX) * 0.5) * 100) / 100;
-    const oz = Math.round(((minZ + maxZ) * 0.5) * 100) / 100;
+    // Origin stays fixed (fixes data) so a rebuilt track does not shift the model frame
+    const OO = window.__YAS_DATA && window.__YAS_DATA.originOffsetXZ;
+    const ox = OO ? OO[0] : Math.round(((minX + maxX) * 0.5) * 100) / 100;
+    const oz = OO ? OO[1] : Math.round(((minZ + maxZ) * 0.5) * 100) / 100;
 
     function toB64(typedArr) {
       const bytes = new Uint8Array(typedArr.buffer, typedArr.byteOffset, typedArr.byteLength);
@@ -731,9 +742,10 @@ function buildGlb(sceneData) {
     return {
       originOffsetXZ: [ox, oz],
       lapLengthM: +P.L.toFixed(2),
-      trackWidthM: w.meta.W * 2,
-      pitWidthM: tr.pitWidthProfile ? Math.max(...tr.pitWidthProfile) : (tr.pitW || 4) * 2,
-      pitRoadWidthM: (tr.pitW || 4) * 2,
+      trackWidthM: window.TRACKS['ae-2009'].hw ? +(2 * window.TRACKS['ae-2009'].W).toFixed(2) : w.meta.W * 2,
+      trackWidthProfile: window.TRACKS['ae-2009'].hw ? Array.from(P.hwArr, v => +(2 * v).toFixed(2)) : null,
+      pitWidthM: tr.pitBoxWidthM || (tr.pitWidthProfile ? Math.max(...tr.pitWidthProfile) : (tr.pitW || 4) * 2),
+      pitRoadWidthM: tr.pitRoadWidthM || (tr.pitW || 4) * 2,
       pitWidthProfile: tr.pitWidthProfile || null,
       pitTunnels: tu,
       elevMinM: +Math.min(...P.y).toFixed(3),
@@ -761,6 +773,7 @@ function buildGlb(sceneData) {
     lap_length_m: extracted.lapLengthM,
     ...(fixData.officialLapLengthM ? { official_lap_length_m: fixData.officialLapLengthM } : {}),
     track_width_m: extracted.trackWidthM,
+    ...(extracted.trackWidthProfile ? { track_width_note: 'Real width between the outer edges of the white lines, traced in QGIS on Esri World Imagery (2025-10-18). track_width_m is the median; track_width_profile_m gives it at every centre-line point.', track_width_profile_m: extracted.trackWidthProfile } : {}),
     clockwise: extracted.cw,
     elevation_min_m: extracted.elevMinM,
     elevation_max_m: extracted.elevMaxM,
@@ -775,7 +788,7 @@ function buildGlb(sceneData) {
     axes: 'Y-up, -Z=north, XZ centered at origin (0,0)',
     origin_offset_xz: extracted.originOffsetXZ,
     pit_width_m: extracted.pitWidthM,
-    pit_width_note: 'pit_width_m = full pit lane width in front of the garages (pit wall face to garage fronts); entry/exit roads and the Turn 1 tunnel are pit_road_width_m wide. pit_width_profile_m gives the width at every point.',
+    pit_width_note: 'Traced in QGIS. pit_width_m = median width of the box section (pit wall face to garage fronts); pit_road_width_m = median width of the entry and exit roads. pit_width_profile_m gives the width at every point.',
     pit_road_width_m: extracted.pitRoadWidthM,
     ...(extracted.pitWidthProfile ? { pit_width_profile_m: extracted.pitWidthProfile } : {}),
     tunnel_index_ranges: extracted.pitTunnels,

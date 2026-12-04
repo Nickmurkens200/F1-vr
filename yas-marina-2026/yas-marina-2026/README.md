@@ -6,9 +6,9 @@ This folder is a **100% standalone export** of the 2026 Yas Marina Circuit (Abu 
 
 | File | Description |
 |---|---|
-| `yas-marina-2026.glb` | Standard **glTF 2.0 binary** 3D model (`1:1` real-world metres, Y-up, `-Z` = north, XZ centered at origin `(0, 0)`). Includes all 41 cleanly named layers, PBR materials, and embedded textures. |
-| `centerline.json` | Real 2026 F1 main track 3D centerline (`[x, y, z]` in metres, real OpenF1 elevation profile `0.0–10.9 m`). Official lap length **5.281 km** (`official_lap_length_m: 5281`); the measured centre line is 5,304 m (`lap_length_m`), aligned 1:1 to `yas-marina-2026.glb`. |
-| `pitlane.json` | Exact 2026 pit lane 3D centerline. Full pit lane in front of the garages, from the pit-wall face to the garage fronts, is **23–26 m** wide (`pit_width_m: 26`, the widest point; fast lane about 7 m with the working lane beside it). The entry and exit roads and the Turn 1 tunnel are 8 m wide (`pit_road_width_m`). `pit_width_profile_m` gives the width at every point + Turn 1 underground tunnel index range (`[322, 362]`), aligned 1:1 to `yas-marina-2026.glb`. |
+| `yas-marina-2026.glb` | Standard **glTF 2.0 binary** 3D model (`1:1` real-world metres, Y-up, `-Z` = north, XZ centered at origin `(0, 0)`). Includes all 45 cleanly named layers, PBR materials, and embedded textures. |
+| `centerline.json` | Real 2026 F1 main track 3D centerline (`[x, y, z]` in metres, real OpenF1 elevation profile `0.0–10.9 m`), aligned 1:1 to `yas-marina-2026.glb`. Rebuilt to QGIS traces of both asphalt edges (outer edge of the white lines) on Esri World Imagery (2025-10-18): the centre line is the midline of the traced edges. Official lap length **5.281 km** (`official_lap_length_m: 5281`); the measured centre line is 5,295 m (`lap_length_m`). Real width varies along the lap (median 13.8 m, about 11.5 m through the hotel section): `track_width_profile_m` gives it at every point. |
+| `pitlane.json` | 2026 pit lane 3D centerline, rebuilt to QGIS traces (pit wall face, garage fronts, entry and exit road edges, tunnel portals). The box section, from the pit-wall face to the garage fronts, is 12–16 m wide (`pit_width_m: 13.4`, the median), with the fast-lane line from the traces; the entry and exit roads are about 5 m wide (`pit_road_width_m: 4.9`). `pit_width_profile_m` gives the width at every point. Turn 1 underground tunnel index range `[329, 368]`. |
 | `metadata.json` | Summary metadata (origin offset, bounding metrics, layer names, texture info). |
 | `index.html` | Self-contained Three.js viewer (`./lib/` bundled inside this folder — zero external dependencies). |
 | `start-viewer.bat` / `start-viewer.sh` | One-click local launcher for Windows / macOS / Linux (starts a local HTTP server and opens the viewer automatically). |
@@ -31,14 +31,14 @@ This folder is a **100% standalone export** of the 2026 Yas Marina Circuit (Abu 
 ## Named Layers inside `yas-marina-2026.glb`
 
 - **Racing Track & Pit Lane:** `MainTrack_Asphalt`, `MainTrack_WhiteLines`, `MainTrack_Kerbs`, `PitLane_Asphalt`, `PitLane_WhiteLines`, `PitLane_Walls`, `PitLane_Kerbs`, `Turn1Tunnel_PortalsAndWalls`, `Turn1Tunnel_Interior`, `StartFinish_Line`, `StartGrid_Boxes`, `StartGantry_*`
-- **2026 Run-offs, Kerbs & Connectors:** `Env_YasBlueRunoff`, `Env_GreyRunoff`, `Env_Grass`, `Env_AltTrackAsphalt`, `Env_PitEntrySandGore`, `Env_Kerbs_Red`, `Env_Kerbs_White`, `Env_Kerbs_Green`
-- **Barriers & Fencing:** `Barriers_Concrete`, `Barriers_Armco`, `Barriers_RedTecpro`, `Barriers_WhiteTecpro`, `Barriers_CatchFencing`
+- **2026 Run-offs, Kerbs & Connectors:** `Env_YasBlueRunoff` (Pantone 321; darker teal stripes where traced), `Env_GreyRunoff`, `Env_Grass`, `Env_AltTrackAsphalt` (old-layout tarmac), `Env_SandPaving`, `Env_Gravel`, `Env_PitEntrySandGore`, `Env_Kerbs_Red`, `Env_Kerbs_White`, `Env_Kerbs_Green` (pit entry), `Env_Kerbs_Orange` (small raised kerbs). Run-off shapes and kerbs come from QGIS traces; kerbs along the track edge are in `MainTrack_Kerbs`.
+- **Barriers & Fencing:** `Barriers_Concrete` (1 m walls), `Barriers_RedTecpro`, `Barriers_WhiteTecpro`, `Barriers_CatchFencing` (4 m fence panels) + `Barriers_FencePosts` (posts every 4 m), all at traced positions; `Barriers_Armco` keeps only generated Armco away from the traced barriers (none was traced).
 - **Buildings (17 Yas Marina Landmarks):** `Buildings_Walls`, `Buildings_Roofs`, `Buildings_Trim`, `Buildings_Glass`, `Buildings_Garages`, `Buildings_HotelGridshell` (the W Abu Dhabi steel-and-glass shell: semi-transparent, with an LED emissive glow). Each building is coloured per layer with vertex colours (`COLOR_0`): pit building silver with teal Paddock Club glazing, grandstands white canopies over concrete stands, hotel white blocks under the silvery gridshell. In `Env_GreyRunoff`, the paddock and hotel podium areas (more than ~34 m from the track) are coloured as paving.
-- **Terrain & Scenery:** `Terrain_Island`, `Terrain_CrustSkirt`, `Terrain_BottomCap`, `PalmTrees_Trunks`, `PalmTrees_Fronds`, `Floodlights_Poles`, `Floodlights_Heads`
+- **Terrain & Scenery:** `Terrain_Island`, `Terrain_CrustSkirt`, `Terrain_BottomCap`, `PalmTrees_Trunks`, `PalmTrees_Fronds`, `Floodlights_Poles`, `Floodlights_Heads` (128 masts at traced positions, heads facing the track)
 
 ## Importing into Other Apps
 
-- **Blender:** `File → Import → glTF 2.0 (.glb/.gltf)` → select `yas-marina-2026.glb`. All 41 layers appear neatly under `YasMarina_2026` in the Outliner.
+- **Blender:** `File → Import → glTF 2.0 (.glb/.gltf)` → select `yas-marina-2026.glb`. All 45 layers appear neatly under `YasMarina_2026` in the Outliner.
 - **Unity:** Drop `yas-marina-2026.glb` into `Assets/` (requires `com.unity.cloud.gltfast` or `UniGLTF`). Scale is already `1 unit = 1 m`.
 - **Unreal Engine:** Drag `yas-marina-2026.glb` into the Content Browser (built-in glTF importer converts metres to cm automatically).
 - **Godot 4:** Drop `yas-marina-2026.glb` directly into `res://` — native glTF 2.0 support preserves all layers and PBR materials.
@@ -53,4 +53,4 @@ From the package root (the folder that holds `export_yas_marina_glb.js`, `web/` 
 NODE_PATH=$(npm root -g) node ./export_yas_marina_glb.js
 ```
 
-The exporter builds the circuit from `web/` in headless Chromium, applies the Yas Marina fixes in `fixes/` (`yas-page-fixes.js` + `yas-fixes.json`), and writes the `.glb`, `centerline.json`, `pitlane.json` and `metadata.json` into this folder.
+The exporter builds the circuit from `web/` in headless Chromium, applies the Yas Marina fixes in `fixes/` (`yas-page-fixes.js`, `yas-fixes.json` with the traced track and pit lane, and `yas-traced-env.json` with the traced run-off, kerbs, barriers and floodlights; the traces themselves are in `qgis-trace-kit/traces/`), and writes the `.glb`, `centerline.json`, `pitlane.json` and `metadata.json` into this folder.
