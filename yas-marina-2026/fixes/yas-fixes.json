@@ -1,0 +1,273 @@
+{
+ "_about": "Data for fixes/yas-page-fixes.js. buildingColours: colour-only pass over the existing building geometry (footprints from web/models/ae-2009-buildings.json, web coordinates). Roof tones checked against Esri World Imagery (GeoEye-1, 2025-10-18); facade/glass/seat colours are neutral material colours, not visible from above.",
+ "buildingColours": {
+  "pad": 3,
+  "splitByTrackSide": [
+   [
+    7,
+    3
+   ]
+  ],
+  "footprints": [
+   {
+    "id": 0,
+    "kind": "circuit",
+    "bbox": [
+     300.0,
+     343.1,
+     -207.6,
+     -16.9
+    ]
+   },
+   {
+    "id": 1,
+    "kind": "grandstand",
+    "bbox": [
+     -117.8,
+     65.6,
+     -1109.6,
+     -904.1
+    ]
+   },
+   {
+    "id": 2,
+    "kind": "grandstand",
+    "bbox": [
+     53.3,
+     86.6,
+     -831.0,
+     -748.9
+    ]
+   },
+   {
+    "id": 3,
+    "kind": "pit",
+    "bbox": [
+     -161.6,
+     209.8,
+     -71.2,
+     7.3
+    ]
+   },
+   {
+    "id": 4,
+    "kind": "grandstand",
+    "bbox": [
+     -486.2,
+     -360.7,
+     -97.6,
+     200.8
+    ]
+   },
+   {
+    "id": 5,
+    "kind": "grandstand",
+    "bbox": [
+     150.9,
+     356.0,
+     647.2,
+     755.1
+    ]
+   },
+   {
+    "id": 6,
+    "kind": "grandstand",
+    "bbox": [
+     -290.9,
+     -10.1,
+     352.1,
+     576.4
+    ]
+   },
+   {
+    "id": 7,
+    "kind": "grandstand",
+    "bbox": [
+     -168.8,
+     208.3,
+     -136.5,
+     -59.4
+    ]
+   },
+   {
+    "id": 8,
+    "kind": "hotel",
+    "bbox": [
+     -94.6,
+     131.8,
+     163.3,
+     315.3
+    ]
+   },
+   {
+    "id": 22,
+    "kind": "bridge",
+    "bbox": [
+     -365.9,
+     -210.5,
+     216.4,
+     301.8
+    ]
+   },
+   {
+    "id": 24,
+    "kind": "bridge",
+    "bbox": [
+     -143.8,
+     -35.3,
+     145.4,
+     207.1
+    ]
+   },
+   {
+    "id": 37,
+    "kind": "other",
+    "bbox": [
+     386.8,
+     427.8,
+     380.2,
+     409.4
+    ]
+   },
+   {
+    "id": 38,
+    "kind": "other",
+    "bbox": [
+     361.0,
+     457.0,
+     244.3,
+     352.1
+    ]
+   },
+   {
+    "id": 55,
+    "kind": "circuit",
+    "bbox": [
+     -345.8,
+     -322.9,
+     -266.4,
+     -227.0
+    ]
+   },
+   {
+    "id": 58,
+    "kind": "circuit",
+    "bbox": [
+     318.4,
+     343.1,
+     -98.8,
+     -15.7
+    ]
+   },
+   {
+    "id": 59,
+    "kind": "circuit",
+    "bbox": [
+     300.0,
+     324.7,
+     -208.8,
+     -125.6
+    ]
+   },
+   {
+    "id": 60,
+    "kind": "other",
+    "bbox": [
+     356.4,
+     400.3,
+     452.0,
+     462.5
+    ]
+   }
+  ],
+  "palette": {
+   "grandstand": {
+    "walls": "#c8c4ba",
+    "slab": "#9c9891",
+    "roofs": "#f4f2ec",
+    "trim": "#6a707a",
+    "glass": "#34505e",
+    "garages": "#3a3d42"
+   },
+   "pit": {
+    "walls": "#cfd6dc",
+    "slab": "#9aa3ab",
+    "roofs": "#f2f1ec",
+    "trim": "#7b8794",
+    "glass": "#2f6f86",
+    "garages": "#23262b"
+   },
+   "hotel": {
+    "walls": "#ecebe6",
+    "slab": "#b9bbb8",
+    "roofs": "#c9d2d8",
+    "trim": "#7d8a94",
+    "glass": "#3b6a7a",
+    "garages": "#2a2d33"
+   },
+   "bridge": {
+    "walls": "#b3b0a8",
+    "slab": "#8f8c85",
+    "roofs": "#bdbab2",
+    "trim": "#6b6e73",
+    "glass": "#3d4d58",
+    "garages": "#3a3d42"
+   },
+   "circuit": {
+    "walls": "#d4d1c8",
+    "slab": "#a19e97",
+    "roofs": "#e8e6de",
+    "trim": "#5e646b",
+    "glass": "#2f4655",
+    "garages": "#2f3237"
+   },
+   "other": {
+    "walls": "#cfccc4",
+    "slab": "#a6a39c",
+    "roofs": "#dedbd2",
+    "trim": "#70757b",
+    "glass": "#3a4c58",
+    "garages": "#34373c"
+   }
+  },
+  "materials": {
+   "glass": {
+    "roughness": 0.15,
+    "metalness": 0.35
+   },
+   "roofs": {
+    "roughness": 0.55,
+    "metalness": 0.05
+   },
+   "garages": {
+    "roughness": 0.6,
+    "metalness": 0.2
+   },
+   "walls": {
+    "roughness": 0.8,
+    "metalness": 0.05
+   },
+   "trim": {
+    "roughness": 0.6,
+    "metalness": 0.3
+   }
+  }
+ },
+ "pavingColours": {
+  "_about": "Env_GreyRunoff also covers the paddock and hotel podium: vertices farther than runoffMaxM from the track centre line are coloured as paving.",
+  "runoff": "#8f9398",
+  "paving": "#d6cbb3",
+  "runoffMaxM": 34,
+  "blendM": 8
+ },
+ "hotelGridshell": {
+  "_about": "6.3: the W Abu Dhabi shell (hotel roof triangles) moved unchanged into its own layer: semi-transparent steel/glass with LED emissive so it glows at twilight.",
+  "layer": "Buildings_HotelGridshell",
+  "color": "#d3dbe2",
+  "opacity": 0.55,
+  "emissive": "#4a63d8",
+  "emissiveIntensity": 0.2,
+  "roughness": 0.25,
+  "metalness": 0.6
+ }
+}

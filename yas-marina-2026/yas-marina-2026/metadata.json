@@ -3,7 +3,7 @@
   "grand_prix": "Abu Dhabi Grand Prix",
   "layout": "2026",
   "file": "yas-marina-2026.glb",
-  "size_bytes": 29610964,
+  "size_bytes": 34947248,
   "units": "metres (1:1 real-world scale)",
   "coordinate_system": "Right-handed glTF 2.0 (Y-up, -Z=north, XZ centered at origin)",
   "origin_offset_xz": [
@@ -54,7 +54,8 @@
     "Buildings_Glass",
     "Buildings_Garages",
     "PalmTrees_Trunks",
-    "PalmTrees_Fronds"
+    "PalmTrees_Fronds",
+    "Buildings_HotelGridshell"
   ],
   "textures": [
     {

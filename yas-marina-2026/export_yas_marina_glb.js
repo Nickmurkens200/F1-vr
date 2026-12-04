@@ -26,7 +26,7 @@ const OUT_META = path.join(OUT_DIR, 'metadata.json');
 // Yas Marina realism fixes (see fixes/README.md): page-side geometry builder + data traced from satellite imagery
 const FIX_DIR = path.join(ROOT, 'fixes');
 const FIX_PAGE_JS = path.join(FIX_DIR, 'yas-page-fixes.js');
-const FIX_DATA = path.join(FIX_DIR, 'yas-trace.json');
+const FIX_DATA = path.join(FIX_DIR, 'yas-fixes.json');
 
 // Small, asserted text patches applied to web/index.html as it is served (the file on disk is never changed).
 // They only expose internals to the fix stage and add Yas-specific table entries; other circuits are untouched.
