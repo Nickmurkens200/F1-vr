@@ -254,8 +254,8 @@
   }
  },
  "pavingColours": {
-  "_about": "Env_GreyRunoff also covers the paddock and hotel podium: vertices farther than runoffMaxM from the track centre line are coloured as paving.",
-  "runoff": "#8f9398",
+  "_about": "Env_GreyRunoff also covers the paddock and hotel podium: vertices farther than runoffMaxM from the track centre line are coloured as paving. Run-off grey is dark asphalt (2026 imagery: grey run-off is about as dark as the track).",
+  "runoff": "#62656a",
   "paving": "#d6cbb3",
   "runoffMaxM": 34,
   "blendM": 8
@@ -10814,5 +10814,11 @@
  "originOffsetXZ": [
   -4.56,
   -172.45
- ]
+ ],
+ "grassColour": "#4c7d2e",
+ "terrainColours": {
+  "_about": "Terrain_Island texture recolour (colour only): marina water dark blue-green as on the 2026 imagery (it was the run-off teal), untraced grass matched to grassColour.",
+  "water": "#1c3f4f",
+  "grass": "#4c7d2e"
+ }
 }

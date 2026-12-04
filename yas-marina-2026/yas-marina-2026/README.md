@@ -32,7 +32,7 @@ This folder is a **100% standalone export** of the 2026 Yas Marina Circuit (Abu 
 
 - **Racing Track & Pit Lane:** `MainTrack_Asphalt`, `MainTrack_WhiteLines`, `MainTrack_Kerbs`, `PitLane_Asphalt`, `PitLane_WhiteLines`, `PitLane_Walls`, `PitLane_Kerbs`, `Turn1Tunnel_PortalsAndWalls`, `Turn1Tunnel_Interior`, `StartFinish_Line`, `StartGrid_Boxes`, `StartGantry_*`
 - **2026 Run-offs, Kerbs & Connectors:** `Env_YasBlueRunoff` (Pantone 321; darker teal stripes where traced), `Env_GreyRunoff`, `Env_Grass`, `Env_AltTrackAsphalt` (old-layout tarmac), `Env_SandPaving`, `Env_Gravel`, `Env_PitEntrySandGore`, `Env_Kerbs_Red`, `Env_Kerbs_White`, `Env_Kerbs_Green` (pit entry), `Env_Kerbs_Orange` (small raised kerbs). Run-off shapes and kerbs come from QGIS traces; kerbs along the track edge are in `MainTrack_Kerbs`.
-- **Barriers & Fencing:** `Barriers_Concrete` (1 m walls), `Barriers_RedTecpro`, `Barriers_WhiteTecpro`, `Barriers_CatchFencing` (4 m fence panels) + `Barriers_FencePosts` (posts every 4 m), all at traced positions; `Barriers_Armco` keeps only generated Armco away from the traced barriers (none was traced).
+- **Barriers & Fencing:** `Barriers_Concrete` (1 m walls), `Barriers_RedTecpro`, `Barriers_WhiteTecpro`, `Barriers_CatchFencing` (see-through wire-mesh panels from 1 m to 4 m, standing on a 1 m concrete footing in `Barriers_Concrete`) + `Barriers_FencePosts` (posts every 4 m), all at traced positions; `Barriers_Armco` keeps only generated Armco away from the traced barriers (none was traced).
 - **Buildings (17 Yas Marina Landmarks):** `Buildings_Walls`, `Buildings_Roofs`, `Buildings_Trim`, `Buildings_Glass`, `Buildings_Garages`, `Buildings_HotelGridshell` (the W Abu Dhabi steel-and-glass shell: semi-transparent, with an LED emissive glow). Each building is coloured per layer with vertex colours (`COLOR_0`): pit building silver with teal Paddock Club glazing, grandstands white canopies over concrete stands, hotel white blocks under the silvery gridshell. In `Env_GreyRunoff`, the paddock and hotel podium areas (more than ~34 m from the track) are coloured as paving.
 - **Terrain & Scenery:** `Terrain_Island`, `Terrain_CrustSkirt`, `Terrain_BottomCap`, `PalmTrees_Trunks`, `PalmTrees_Fronds`, `Floodlights_Poles`, `Floodlights_Heads` (128 masts at traced positions, heads facing the track)
 
@@ -54,3 +54,8 @@ NODE_PATH=$(npm root -g) node ./export_yas_marina_glb.js
 ```
 
 The exporter builds the circuit from `web/` in headless Chromium, applies the Yas Marina fixes in `fixes/` (`yas-page-fixes.js`, `yas-fixes.json` with the traced track and pit lane, and `yas-traced-env.json` with the traced run-off, kerbs, barriers and floodlights; the traces themselves are in `qgis-trace-kit/traces/`), and writes the `.glb`, `centerline.json`, `pitlane.json` and `metadata.json` into this folder.
+
+### Colours checked against the 2026 imagery
+- Grey run-off is dark asphalt grey (about as dark as the track on the imagery), no longer light grey.
+- Grass (traced and untraced) is one deep green.
+- Marina water in the terrain texture is dark blue-green, so it no longer looks like the teal Yas run-off.

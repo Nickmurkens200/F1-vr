@@ -3,7 +3,7 @@
   "grand_prix": "Abu Dhabi Grand Prix",
   "layout": "2026",
   "file": "yas-marina-2026.glb",
-  "size_bytes": 39010168,
+  "size_bytes": 39156056,
   "units": "metres (1:1 real-world scale)",
   "coordinate_system": "Right-handed glTF 2.0 (Y-up, -Z=north, XZ centered at origin)",
   "origin_offset_xz": [
@@ -14,8 +14,8 @@
   "measured_centerline_length_m": 5295.44,
   "pit_width_m": 13.4,
   "elevation_range_m": 10.9,
-  "triangles": 509673,
-  "vertices": 1049354,
+  "triangles": 511533,
+  "vertices": 1054934,
   "layers": [
     "MainTrack_Asphalt",
     "MainTrack_WhiteLines",

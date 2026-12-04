@@ -258,7 +258,18 @@
     rebuild('Env_Kerbs_Orange', () => false, K.Env_Kerbs_Orange, null, std('#f08a24', { roughness: .7 }));
     // barriers: traced walls and Tecpro replace the generated ones; generated Armco (none traced) is kept only away from traced barriers, zones and the track
     const Wl = E.walls;
-    for (const name of ['Barriers_Concrete', 'Barriers_RedTecpro', 'Barriers_WhiteTecpro']) rebuild(name, () => false, Wl[name] || []);
+    // catch fences stand on a 1 m concrete footing wall (the traces mark the fences free-standing, with no wall traced under them)
+    const BASE_H = 1.0, BASE_T = .3, footing = [];
+    for (const F of E.fences) {
+      const p = F.pts;
+      for (let i = 0; i + 1 < p.length; i++) {
+        const [ax, az] = p[i], [bx, bz] = p[i + 1], L = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / L * BASE_T / 2, nz = (bx - ax) / L * BASE_T / 2;
+        const A = [ax + nx, az + nz], B = [bx + nx, bz + nz], C = [bx - nx, bz - nz], Dd = [ax - nx, az - nz];
+        for (const [u, w] of [[A, B], [C, Dd]]) footing.push(u[0], u[1], -.2, w[0], w[1], -.2, w[0], w[1], BASE_H, u[0], u[1], -.2, w[0], w[1], BASE_H, u[0], u[1], BASE_H);
+        footing.push(A[0], A[1], BASE_H, B[0], B[1], BASE_H, C[0], C[1], BASE_H, A[0], A[1], BASE_H, C[0], C[1], BASE_H, Dd[0], Dd[1], BASE_H);
+      }
+    }
+    for (const name of ['Barriers_Concrete', 'Barriers_RedTecpro', 'Barriers_WhiteTecpro']) rebuild(name, () => false, (Wl[name] || []).concat(name === 'Barriers_Concrete' ? footing : []));
     rebuild('Barriers_Armco', (x, z) => barDist(x, z) > 4 && !inZone(x, z) && !onTrack(x, z, 2), []);
     // catch fences: posts every 4 m (own layer) + translucent mesh panels (Barriers_CatchFencing)
     const panel = [], posts = [];
@@ -267,7 +278,7 @@
       const p = F.pts, h = F.h; let acc = 0;
       for (let i = 0; i + 1 < p.length; i++) {
         const [ax, az] = p[i], [bx, bz] = p[i + 1], L = Math.hypot(bx - ax, bz - az);
-        panel.push(ax, az, .25, bx, bz, .25, bx, bz, h, ax, az, .25, bx, bz, h, ax, az, h);
+        panel.push(ax, az, BASE_H, bx, bz, BASE_H, bx, bz, h, ax, az, BASE_H, bx, bz, h, ax, az, h);
         for (let s = (4 - acc % 4) % 4; s <= L; s += 4) boxAt(posts, ax + (bx - ax) * s / L, az + (bz - az) * s / L, .06, h + .05);
         acc += L;
       }
@@ -275,7 +286,8 @@
     }
     rebuild('Barriers_CatchFencing', () => false, panel);
     rebuild('Barriers_FencePosts', () => false, posts, null, std('#3b4048', { metalness: .6, roughness: .45 }));
-    const fm = layer(world, 'Barriers_CatchFencing'); if (fm) { fm.material = fm.material.clone(); fm.material.side = THREE.DoubleSide; }
+    // wire mesh seen from a distance: dark grey, mostly see-through
+    const fm = layer(world, 'Barriers_CatchFencing'); if (fm) { fm.material = new THREE.MeshStandardMaterial({ name: 'CatchFenceMesh', color: '#3c4148', metalness: .5, roughness: .5, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide }); }
     // floodlight masts at the traced positions, heads facing the track
     if (E.masts && E.masts.length) {
       const poles = [], heads = [];
@@ -295,12 +307,46 @@
     }
   }
 
+  // ---- Terrain texture colours (colour only): the marina water was the same teal as the Yas blue run-off and the
+  // untraced grass a paler green than the traced grass; the 2026 imagery shows dark water and one deep green.
+  function recolourTerrain(world, report) {
+    const THREE = window.__THREE, cfg = D.terrainColours; if (!cfg) return;
+    const mesh = layer(world, 'Terrain_Island'); if (!mesh || !mesh.material.map || !mesh.material.map.image) return;
+    const old = mesh.material.map, img = old.image, w = img.width, h = img.height;
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0); const id = cx.getImageData(0, 0, w, h), p = id.data;
+    const hex8 = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));   // sRGB bytes, as stored in the texture
+    const W8 = hex8(cfg.water), G8 = hex8(cfg.grass);
+    // reference colours of the generated texture
+    const WREF = [40, 120, 136], GREF = [136, 168, 72];
+    let nw = 0, ng = 0;
+    for (let i = 0; i < p.length; i += 4) {
+      const r = p[i], g = p[i + 1], b = p[i + 2];
+      if (b > r + 50 && g > r + 40 && Math.abs(g - b) < 45) {   // teal water
+        for (let k = 0; k < 3; k++) p[i + k] = Math.max(0, Math.min(255, W8[k] * p[i + k] / WREF[k]));
+        nw++;
+      } else if (g > r + 15 && g > b + 40) {   // grass
+        for (let k = 0; k < 3; k++) p[i + k] = Math.max(0, Math.min(255, G8[k] * p[i + k] / GREF[k]));
+        ng++;
+      }
+    }
+    cx.putImageData(id, 0, 0);
+    const t = new THREE.CanvasTexture(cv);
+    for (const k of ['flipY', 'wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'colorSpace', 'generateMipmaps']) t[k] = old[k];
+    t.repeat.copy(old.repeat); t.offset.copy(old.offset); t.name = old.name; t.needsUpdate = true;
+    mesh.material = mesh.material.clone(); mesh.material.map = t; mesh.material.needsUpdate = true;
+    report.terrainRecolour = { water: nw, grass: ng };
+  }
+
   window.__yasApplyFixes = function (world) {
     const report = {};
+    recolourTerrain(world, report);
     applyTracedEnv(world, report);
     colourBuildings(world, report);
     colourPaving(world, report);
     // 3.1 run-off colour: Pantone 321 (colour only; shapes are traced separately)
+    // grass a deeper green, as on the 2026 imagery
+    if (D.grassColour) { const m = layer(world, 'Env_Grass'); if (m) { m.material = m.material.clone(); m.material.color.set(D.grassColour); report.grassColour = D.grassColour; } }
     if (D.runoffColour) { const m = layer(world, D.runoffColour.layer); if (m) { m.material = m.material.clone(); m.material.color.setRGB(...D.runoffColour.linear); report.runoffColour = D.runoffColour.linear; } }
     console.log('[yas] fix stage: ' + JSON.stringify(report));
     return report;
