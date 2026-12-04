@@ -261,13 +261,22 @@
   "blendM": 8
  },
  "hotelGridshell": {
-  "_about": "6.3: the W Abu Dhabi shell (hotel roof triangles) moved unchanged into its own layer: semi-transparent steel/glass with LED emissive so it glows at twilight.",
+  "_about": "6.3: the W Abu Dhabi shell moved unchanged into its own layer. White steel lattice with diamond glass panels (reference/user_hotel_section_photo.webp); faint LED emissive so it glows at twilight.",
   "layer": "Buildings_HotelGridshell",
-  "color": "#d3dbe2",
-  "opacity": 0.55,
-  "emissive": "#4a63d8",
-  "emissiveIntensity": 0.2,
-  "roughness": 0.25,
-  "metalness": 0.6
+  "color": "#eef0ee",
+  "opacity": 0.6,
+  "emissive": "#5b6cff",
+  "emissiveIntensity": 0.12,
+  "roughness": 0.35,
+  "metalness": 0.25
+ },
+ "runoffColour": {
+  "_about": "3.1: Yas blue run-off = Pantone 321 (sRGB #008C95), confirmed teal by reference/user_hotel_section_photo.webp. Linear baseColorFactor ~[0.0, 0.262, 0.301].",
+  "layer": "Env_YasBlueRunoff",
+  "linear": [
+   0.0,
+   0.262,
+   0.301
+  ]
  }
 }

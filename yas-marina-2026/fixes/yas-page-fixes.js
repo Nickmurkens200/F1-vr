@@ -122,6 +122,8 @@
     const report = {};
     colourBuildings(world, report);
     colourPaving(world, report);
+    // 3.1 run-off colour: Pantone 321 (colour only; shapes are traced separately)
+    if (D.runoffColour) { const m = layer(world, D.runoffColour.layer); if (m) { m.material = m.material.clone(); m.material.color.setRGB(...D.runoffColour.linear); report.runoffColour = D.runoffColour.linear; } }
     console.log('[yas] fix stage: ' + JSON.stringify(report));
     return report;
   };
