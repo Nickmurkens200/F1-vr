@@ -1,0 +1,11 @@
+{
+ "lat0": 24.47095640794224,
+ "lon0": 54.605554994757284,
+ "m_per_deg_lat": 110800.0,
+ "m_per_deg_lon": 101321.0460188593,
+ "dE": -1.0,
+ "dN": -5.0,
+ "rot_rad": 1.9377047211159066e-18,
+ "scale": 0.995,
+ "_about": "Model (x east, z south, metres, glTF origin) -> WGS84. e=x, n=-z; E=scale*(cos*e - sin*n)+dE; N=scale*(sin*e + cos*n)+dN; lat=lat0+N/m_per_deg_lat; lon=lon0+E/m_per_deg_lon. Registered to Esri World Imagery (GeoEye-1, 2025-10-18) by fitting the centre line to the asphalt."
+}
