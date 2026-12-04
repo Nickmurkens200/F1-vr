@@ -8,6 +8,44 @@
 (function () {
   const D = window.__YAS_DATA || {};
 
+  // 1.2: Turn 9 banking entry for web/index.html's BANKING table (patched to spread window.__YAS_BANKING in).
+  if (D.banking) window.__YAS_BANKING = D.banking;
+
+  // 5.3 / 1.4: full-width pit lane. Hooks the window.TRACKS assignment so the ae-2009 record is adjusted before
+  // buildWorld() reads it: in the box section the pit centre line moves away from the track and the half width
+  // grows, so the pit-wall side edge stays where it was and the far edge reaches the garage fronts.
+  function widenPitLane(T) {
+    const c = D.pitLane; if (!c || !T || !T.pit || T.pitHW) return;
+    const pit = T.pit, m = pit.length / 2, tp = T.p, n = tp.length / 2;
+    const interp = (tab, k) => { if (k <= tab[0][0]) return tab[0][1]; for (let i = 1; i < tab.length; i++) if (k <= tab[i][0]) { const [a, va] = tab[i - 1], [b, vb] = tab[i]; return va + (vb - va) * (k - a) / (b - a); } return tab[tab.length - 1][1]; };
+    const ss = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+    const [b0, b1] = c.box, tap = c.taperPts, near = c.nearWallLat, road = c.roadHalfWidth;
+    const out = pit.slice(), hw = new Array(m), fl = new Array(m);
+    for (let k = 0; k < m; k++) {
+      const w = k < b0 ? ss((k - (b0 - tap)) / tap) : k > b1 ? ss(((b1 + tap) - k) / tap) : 1;
+      const x = pit[2 * k], z = pit[2 * k + 1];
+      const ka = Math.max(0, k - 1), kb = Math.min(m - 1, k + 1);
+      let tx = pit[2 * kb] - pit[2 * ka], tz = pit[2 * kb + 1] - pit[2 * ka + 1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      const nx = tz, nz = -tx; // same lateral frame as the page's pit builder
+      let bi = 0, bd = Infinity; for (let i = 0; i < n; i++) { const d = (tp[2 * i] - x) ** 2 + (tp[2 * i + 1] - z) ** 2; if (d < bd) { bd = d; bi = i; } }
+      const away = -Math.sign((tp[2 * bi] - x) * nx + (tp[2 * bi + 1] - z) * nz) || 1;
+      const far = road + w * (interp(c.garageLat, k) - road);  // far edge, metres from the original centre (away side)
+      const nearE = -road + w * (near + road);                  // pit-wall side edge
+      const shift = (far + nearE) / 2;
+      hw[k] = +((far - nearE) / 2).toFixed(3);
+      out[2 * k] = +(x + nx * away * shift).toFixed(3); out[2 * k + 1] = +(z + nz * away * shift).toFixed(3);
+      fl[k] = +(away * (w * (nearE + c.fastLaneM) - shift)).toFixed(3); // fast-lane line, in the page's lateral frame
+    }
+    T.pit = out; T.pitHW = hw; T.pitFL = fl;
+    T.pitWidthProfile = hw.map(v => +(2 * v).toFixed(2));
+  }
+  let _tracks;
+  Object.defineProperty(window, 'TRACKS', {
+    configurable: true, enumerable: true,
+    get() { return _tracks; },
+    set(v) { _tracks = v; try { widenPitLane(v && v['ae-2009']); } catch (e) { console.error('[yas] pit lane hook: ' + e.message); } },
+  });
+
   function layer(world, name) {
     let found = null;
     world.group.traverse(o => { if (o.isMesh && o.name === name) found = o; });

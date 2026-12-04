@@ -7,8 +7,8 @@ This folder is a **100% standalone export** of the 2026 Yas Marina Circuit (Abu 
 | File | Description |
 |---|---|
 | `yas-marina-2026.glb` | Standard **glTF 2.0 binary** 3D model (`1:1` real-world metres, Y-up, `-Z` = north, XZ centered at origin `(0, 0)`). Includes all 41 cleanly named layers, PBR materials, and embedded textures. |
-| `centerline.json` | Real 2026 F1 main track 3D centerline (`[x, y, z]` in metres, 5.304 km, real OpenF1 elevation profile `0.0–10.9 m`), aligned 1:1 to `yas-marina-2026.glb`. |
-| `pitlane.json` | Exact 2026 pit lane 3D centerline (`8 m` width) + Turn 1 underground tunnel index range (`[322, 362]`), aligned 1:1 to `yas-marina-2026.glb`. |
+| `centerline.json` | Real 2026 F1 main track 3D centerline (`[x, y, z]` in metres, real OpenF1 elevation profile `0.0–10.9 m`). Official lap length **5.281 km** (`official_lap_length_m: 5281`); the measured centre line is 5,304 m (`lap_length_m`), aligned 1:1 to `yas-marina-2026.glb`. |
+| `pitlane.json` | Exact 2026 pit lane 3D centerline. Full pit lane in front of the garages, from the pit-wall face to the garage fronts, is **23–26 m** wide (`pit_width_m: 26`, the widest point; fast lane about 7 m with the working lane beside it). The entry and exit roads and the Turn 1 tunnel are 8 m wide (`pit_road_width_m`). `pit_width_profile_m` gives the width at every point + Turn 1 underground tunnel index range (`[322, 362]`), aligned 1:1 to `yas-marina-2026.glb`. |
 | `metadata.json` | Summary metadata (origin offset, bounding metrics, layer names, texture info). |
 | `index.html` | Self-contained Three.js viewer (`./lib/` bundled inside this folder — zero external dependencies). |
 | `start-viewer.bat` / `start-viewer.sh` | One-click local launcher for Windows / macOS / Linux (starts a local HTTP server and opens the viewer automatically). |
@@ -22,6 +22,7 @@ This folder is a **100% standalone export** of the 2026 Yas Marina Circuit (Abu 
 
 ## Coordinate System & Scale
 
+- **Turn 9 banking:** 6°, outside (right-hand side) raised, from 3,510 to 3,780 m (centre-line index 1,757–1,892) with 60 m transitions. Track surface, kerbs, white lines and run-offs all follow it.
 - **Units:** `1.0 = 1 metre` (true 1:1 scale — F1 car `2.0 m` wide × `5.5 m` long fits exact real track & pit widths).
 - **Axes:** Standard glTF 2.0 right-handed (`+X` = east, `+Y` = up, `-Z` = north).
 - **Origin:** Centered cleanly at `(0, 0)` in XZ (`origin_offset_xz = [-4.56, -172.45]` relative to the multi-track web app).
