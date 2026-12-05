@@ -788,7 +788,7 @@ function buildGlb(sceneData) {
     axes: 'Y-up, -Z=north, XZ centered at origin (0,0)',
     origin_offset_xz: extracted.originOffsetXZ,
     pit_width_m: extracted.pitWidthM,
-    pit_width_note: 'Traced in QGIS. pit_width_m = median width of the box section (pit wall face to garage fronts); pit_road_width_m = median width of the entry and exit roads. pit_width_profile_m gives the width at every point.',
+    pit_width_note: 'Traced in QGIS. pit_width_m = width of the box section (pit wall face to garage fronts), constant along the garages: the median of the traces, measured from the 6-point pit wall face (the 2-point garage-front trace converged on the wall); pit_road_width_m = median width of the entry and exit roads. pit_width_profile_m gives the width at every point.',
     pit_road_width_m: extracted.pitRoadWidthM,
     ...(extracted.pitWidthProfile ? { pit_width_profile_m: extracted.pitWidthProfile } : {}),
     tunnel_index_ranges: extracted.pitTunnels,

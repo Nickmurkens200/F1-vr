@@ -17,11 +17,15 @@ def lat_of(line,k):
 def pick(typ,n): return [f['geom']['coords'] for f in F if f['props']['type']==typ and len(f['geom']['coords'])==n][0]
 pairs=[(pick('pit_entry_edge',20),pick('pit_entry_edge',31)),(pick('pit_wall_face',6),pick('garage_front',2)),
        (pick('pit_exit_edge',8),pick('pit_entry_edge',11)),(pick('pit_exit_edge',49),pick('pit_exit_edge',46))]
+# The garage-front trace has only 2 points and converges on the pit wall (16 m -> 11 m apart) while the traced fast lane
+# stays 8-9 m off the wall; the pit building is straight and parallel to the wall, so the box has one width: the median of the traces.
+BOX_W=13.4
 off=np.full(m,np.nan); hw=np.full(m,np.nan); box=np.zeros(m,bool)
 for pi,(a,b) in enumerate(pairs):
     for k in range(m):
         la,lb=lat_of(a,k),lat_of(b,k)
         if np.isnan(la) or np.isnan(lb): continue
+        if pi==1 and 4<abs(lb-la)<20: lb=la+np.sign(lb-la)*BOX_W   # garages parallel to the (6-point) pit wall face
         w=abs(lb-la)
         if 4<w<20: off[k]=(la+lb)/2; hw[k]=w/2; box[k]|=(pi==1)
 idx=np.arange(m); ok=~np.isnan(off)

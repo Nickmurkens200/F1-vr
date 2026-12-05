@@ -32,7 +32,7 @@ This folder is a **100% standalone export** of the 2026 Yas Marina Circuit (Abu 
 
 - **Racing Track & Pit Lane:** `MainTrack_Asphalt`, `MainTrack_WhiteLines`, `MainTrack_Kerbs`, `PitLane_Asphalt`, `PitLane_WhiteLines`, `PitLane_Walls`, `PitLane_Kerbs`, `Turn1Tunnel_PortalsAndWalls`, `Turn1Tunnel_Interior`, `StartFinish_Line`, `StartGrid_Boxes`, `StartGantry_*`
 - **2026 Run-offs, Kerbs & Connectors:** `Env_YasBlueRunoff` (Pantone 321; darker teal stripes where traced), `Env_GreyRunoff`, `Env_Grass`, `Env_AltTrackAsphalt` (old-layout tarmac), `Env_SandPaving`, `Env_Gravel`, `Env_PitEntrySandGore`, `Env_Kerbs_Red`, `Env_Kerbs_White`, `Env_Kerbs_Green` (pit entry), `Env_Kerbs_Orange` (small raised kerbs). Run-off shapes and kerbs come from QGIS traces; kerbs along the track edge are in `MainTrack_Kerbs`.
-- **Barriers & Fencing:** `Barriers_Concrete` (1 m walls), `Barriers_RedTecpro`, `Barriers_WhiteTecpro`, `Barriers_CatchFencing` (see-through wire-mesh panels from 1 m to 4 m, standing on a 1 m concrete footing in `Barriers_Concrete`) + `Barriers_FencePosts` (posts every 4 m), all at traced positions; `Barriers_Armco` keeps only generated Armco away from the traced barriers (none was traced).
+- **Barriers & Fencing:** `Barriers_Concrete` (1 m walls), `Barriers_RedTecpro`, `Barriers_WhiteTecpro`, `Barriers_CatchFencing` (see-through wire-mesh panels from 1 m to 4 m, standing on a 1 m concrete footing in `Barriers_Concrete`) + `Barriers_FencePosts` (posts every 4 m), all at traced positions; `Barriers_Armco` is empty: no Armco was traced, so the old generated strips (a few metres off the traced walls) were removed; the layer is kept so the layer list is unchanged.
 - **Buildings (17 Yas Marina Landmarks):** `Buildings_Walls`, `Buildings_Roofs`, `Buildings_Trim`, `Buildings_Glass`, `Buildings_Garages`, `Buildings_HotelGridshell` (the W Abu Dhabi steel-and-glass shell: semi-transparent, with an LED emissive glow). Each building is coloured per layer with vertex colours (`COLOR_0`): pit building silver with teal Paddock Club glazing, grandstands white canopies over concrete stands, hotel white blocks under the silvery gridshell. In `Env_GreyRunoff`, the paddock and hotel podium areas (more than ~34 m from the track) are coloured as paving.
 - **Terrain & Scenery:** `Terrain_Island`, `Terrain_CrustSkirt`, `Terrain_BottomCap`, `PalmTrees_Trunks`, `PalmTrees_Fronds`, `Floodlights_Poles`, `Floodlights_Heads` (128 masts at traced positions, heads facing the track)
 
@@ -59,3 +59,9 @@ The exporter builds the circuit from `web/` in headless Chromium, applies the Ya
 - Grey run-off is dark asphalt grey (about as dark as the track on the imagery), no longer light grey.
 - Grass (traced and untraced) is one deep green.
 - Marina water in the terrain texture is dark blue-green, so it no longer looks like the teal Yas run-off.
+
+### Glitch and flicker fixes
+- **No z-fighting:** flat layers are stacked in a fixed order with real height gaps: track asphalt and kerbs fixed, painted lines 2.5 cm above the asphalt, then traced run-off, older run-off/grass and the terrain each at least 5 cm under what lies above them. Surfaces closer than 2 cm went from about 9,200 m² to about 430 m² (what is left is kerbs and lines resting on asphalt on purpose).
+- **Track edges:** strips between the traced asphalt edge and the run-off that showed bare terrain (saw-tooth wedges, e.g. at the W Hotel) are filled with grey run-off.
+- **Turn 1 pit-exit tunnel:** the ground cut for the old, wider trench showed the island's underside (brown holes); it is filled at the surrounding ground height up to the pit-lane trench.
+- **Pit box:** one width (13.4 m) all along the garages.

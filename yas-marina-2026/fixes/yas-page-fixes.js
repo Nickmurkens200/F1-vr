@@ -206,7 +206,7 @@
     const barDist = (x, z) => { let best = Infinity; const cx = Math.floor(x / 10), cz = Math.floor(z / 10); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ax, az, bx, bz] of bk.get((cx + a) + ',' + (cz + b)) || []) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; let t = ((x - ax) * dx + (z - az) * dz) / l2; t = Math.max(0, Math.min(1, t)); best = Math.min(best, Math.hypot(ax + t * dx - x, az + t * dz - z)); } return best; };
 
     // rebuild a layer: keep old triangles where keep(cx, cz), then append new ones ([x, z, h] per vertex, optional per-vertex grey shade)
-    function rebuild(name, keep, add, shade, makeMat, flatUp = /^Env_/.test(name)) {
+    function rebuild(name, keep, add, shade, makeMat, flatUp = /^Env_/.test(name), edgeKeep = false) {
       let mesh = layer(world, name);
       if (!mesh) { if (!add || !add.length) return; mesh = new THREE.Mesh(new THREE.BufferGeometry(), makeMat()); mesh.name = name; mesh.receiveShadow = true; world.group.add(mesh); }
       let g = mesh.geometry; if (g.index) g = g.toNonIndexed();
@@ -216,7 +216,8 @@
       let kept = 0, dropped = 0;
       if (gp) for (let t = 0; t < gp.count; t += 3) {
         const cx = (gp.getX(t) + gp.getX(t + 1) + gp.getX(t + 2)) / 3, cz = (gp.getZ(t) + gp.getZ(t + 1) + gp.getZ(t + 2)) / 3;
-        if (!keep(cx, cz)) { dropped++; continue; }
+        // edgeKeep: a triangle is dropped only when its centre and all three corners are inside (no saw-tooth gaps at edges)
+        if (!keep(cx, cz) && (!edgeKeep || [t, t + 1, t + 2].every(v => !keep(gp.getX(v), gp.getZ(v))))) { dropped++; continue; }
         kept++;
         for (let v = t; v < t + 3; v++) {
           pos.push(gp.getX(v), gp.getY(v), gp.getZ(v));
@@ -235,12 +236,16 @@
         for (const q of order) { pos.push(...v[q]); nrm.push(nx, ny, nz); if (hasUV) uv.push(v[q][0] / 4, v[q][2] / 4); if (wantCol) { const s = shade ? shade[k / 3 + q] : 1; col.push(s, s, s); } }
         added++;
       }
+      if (!pos.length) {   // an empty layer still needs one (zero-area, buried) triangle to be written to the GLB
+        for (let q = 0; q < 3; q++) { pos.push(0, -30, 0); nrm.push(0, 1, 0); if (hasUV) uv.push(0, 0); if (wantCol) col.push(1, 1, 1); }
+      }
       const ng = new THREE.BufferGeometry();
       ng.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ng.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
       if (hasUV) ng.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       if (wantCol) { ng.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); if (!mesh.material.vertexColors) { mesh.material = mesh.material.clone(); mesh.material.vertexColors = true; mesh.material.needsUpdate = true; } }
       mesh.geometry = ng;
       report.tracedEnv[name] = { kept, dropped, added };
+      (world.__yasTracedFrom = world.__yasTracedFrom || {})[name] = kept * 3;   // vertices from here on are traced
     }
     report.tracedEnv = {};
     const std = (hex, o = {}) => () => new THREE.MeshStandardMaterial(Object.assign({ color: hex, roughness: .9 }, o));
@@ -248,7 +253,7 @@
     const S = E.surfaces;
     const keepSurf = (x, z) => !inZone(x, z) && !onTrack(x, z, .3);
     for (const name of ['Env_YasBlueRunoff', 'Env_GreyRunoff', 'Env_Grass', 'Env_AltTrackAsphalt', 'Env_PitEntrySandGore'])
-      rebuild(name, keepSurf, S[name] && S[name].pos, S[name] && name === 'Env_YasBlueRunoff' ? S[name].col : null);
+      rebuild(name, keepSurf, S[name] && S[name].pos, S[name] && name === 'Env_YasBlueRunoff' ? S[name].col : null, undefined, true, true);
     rebuild('Env_SandPaving', () => false, S.Env_SandPaving && S.Env_SandPaving.pos, null, std('#d9c49c'));
     rebuild('Env_Gravel', () => false, S.Env_Gravel && S.Env_Gravel.pos, null, std('#c8ad7f', { roughness: 1 }));
     // kerbs away from the track edge (the page builds the edge kerbs): old generated ones are replaced entirely
@@ -270,7 +275,9 @@
       }
     }
     for (const name of ['Barriers_Concrete', 'Barriers_RedTecpro', 'Barriers_WhiteTecpro']) rebuild(name, () => false, (Wl[name] || []).concat(name === 'Barriers_Concrete' ? footing : []));
-    rebuild('Barriers_Armco', (x, z) => barDist(x, z) > 4 && !inZone(x, z) && !onTrack(x, z, 2), []);
+    // no Armco was traced: the user's traces show every barrier, so the old generated Armco (strips a few metres off the
+    // traced walls) is removed; the layer is kept (empty) so the layer list stays the same
+    rebuild('Barriers_Armco', () => false, []);
     // catch fences: posts every 4 m (own layer) + translucent mesh panels (Barriers_CatchFencing)
     const panel = [], posts = [];
     const boxAt = (arr, x, z, hw, h) => { const c = [[x - hw, z - hw], [x + hw, z - hw], [x + hw, z + hw], [x - hw, z + hw]]; for (let i = 0; i < 4; i++) { const [ax, az] = c[i], [bx, bz] = c[(i + 1) % 4]; arr.push(ax, az, 0, bx, bz, 0, bx, bz, h, ax, az, 0, bx, bz, h, ax, az, h); } arr.push(c[0][0], c[0][1], h, c[1][0], c[1][1], h, c[2][0], c[2][1], h, c[0][0], c[0][1], h, c[2][0], c[2][1], h, c[3][0], c[3][1], h); };
@@ -338,6 +345,196 @@
     report.terrainRecolour = { water: nw, grass: ng };
   }
 
+  // ---- Anti-flicker: flat surfaces that overlap within a few centimetres z-fight (shimmer) at a distance.
+  // Layers are stacked in a fixed order with real gaps: track asphalt and all kerbs fixed; lines lifted 2.5 cm; pit asphalt kept
+  // under the main track where they merge; then traced surfaces, old surfaces and finally the terrain are each pushed
+  // just under everything above them (only where they lie within 35 cm, so buried or raised parts are left alone).
+  function deFight(world, report) {
+    const THREE = window.__THREE;
+    const R = .5, GAP = .05, WIN = .35;
+    const terr = layer(world, 'Terrain_Island'); if (!terr) return;
+    terr.geometry.computeBoundingBox(); const bb = terr.geometry.boundingBox;
+    const x0 = bb.min.x - 20, z0 = bb.min.z - 20, NX = Math.ceil((bb.max.x - x0 + 20) / R), NZ = Math.ceil((bb.max.z - z0 + 20) / R);
+    // surfaces placed so far: up to K heights per cell (a buried old layer must not hide the visible one just above)
+    const K = 3, comp = new Float32Array(NX * NZ * K).fill(NaN);
+    const addComp = (k, y) => { const o = k * K; let lo = -1, lov = Infinity;
+      for (let q = 0; q < K; q++) { const h = comp[o + q]; if (h !== h) { comp[o + q] = y; return; } if (Math.abs(h - y) < .01) { if (y < h) comp[o + q] = y; return; } if (h < lov) { lov = h; lo = q; } }
+      if (y > lov) comp[o + lo] = y; };
+    const eachComp = (k, f) => { const o = k * K; for (let q = 0; q < K; q++) { const h = comp[o + q]; if (h === h) f(h); } };
+    const tris = (g, from = 0, to) => { const p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count, out = []; for (let t = 0; t < n; t += 3) { const a = ix ? ix.getX(t) : t; if (a < from || (to !== undefined && a >= to)) continue; out.push(ix ? [ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)] : [t, t + 1, t + 2]); } return out; };
+    function raster(g, list, into, mode) {   // mode 'min' (composite) or 'max'
+      const p = g.attributes.position;
+      for (const [a, b, c] of list) {
+        const ax = p.getX(a), ay = p.getY(a), az = p.getZ(a), bx = p.getX(b), by = p.getY(b), bz = p.getZ(b), cx = p.getX(c), cy = p.getY(c), cz = p.getZ(c);
+        const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        if (Math.abs(ny) < .5 * Math.hypot(nx, ny, nz)) continue;   // walls etc.
+        const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-9) continue;
+        const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - x0) / R - .5)), i1 = Math.min(NX - 1, Math.floor((Math.max(ax, bx, cx) - x0) / R - .5));
+        const j0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - z0) / R - .5)), j1 = Math.min(NZ - 1, Math.floor((Math.max(az, bz, cz) - z0) / R - .5));
+        for (let j = j0; j <= j1; j++) { const gz = z0 + (j + .5) * R; for (let i = i0; i <= i1; i++) { const gx = x0 + (i + .5) * R;
+          const l1 = ((bz - cz) * (gx - cx) + (cx - bx) * (gz - cz)) / d, l2 = ((cz - az) * (gx - cx) + (ax - cx) * (gz - cz)) / d, l3 = 1 - l1 - l2;
+          if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
+          const y = l1 * ay + l2 * by + l3 * cy, k = j * NX + i;
+          if (mode === 'min') addComp(k, y); else if (!(y <= into[k])) into[k] = y;
+        } }
+      }
+    }
+    const cellsNear = (x, z, f) => { const ci = Math.floor((x - x0) / R), cj = Math.floor((z - z0) / R); for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) if (i >= 0 && j >= 0 && i < NX && j < NZ) f(j * NX + i); };
+    // push the triangles of g (vertices [from, to)) below the composite: each triangle is lowered by the most any of its
+    // cells needs (linear, so its whole interior clears), and corners shared by several triangles take the largest drop
+    function pushDown(g, from, to, gap) {
+      const p = g.attributes.position, list = tris(g, from, to), key = v => Math.round(p.getX(v) * 200) + ',' + Math.round(p.getZ(v) * 200) + ',' + v % 1;
+      const n = to === undefined ? p.count : to, total = new Map();
+      // welded corners: vertices at the same x/z (and same starting height) move together
+      const kz = v => Math.round(p.getX(v) * 200) + ',' + Math.round(p.getY(v) * 200) + ',' + Math.round(p.getZ(v) * 200);
+      const groups = new Map(); for (let v = from; v < n; v++) { const k = kz(v); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(v); }
+      const gid = new Int32Array(p.count).fill(-1); let G = 0; for (const vs of groups.values()) { for (const v of vs) gid[v] = G; G++; }
+      let moved = new Set();
+      for (let pass = 0; pass < 6; pass++) {
+        const drop = new Float32Array(G);
+        for (const [a, b, c] of list) {
+          const ax = p.getX(a), ay = p.getY(a), az = p.getZ(a), bx = p.getX(b), by = p.getY(b), bz = p.getZ(b), cx = p.getX(c), cy = p.getY(c), cz = p.getZ(c);
+          const cand = [];   // [height of surface above, height of this triangle there]
+          cellsNear(ax, az, k => eachComp(k, h => cand.push(h, ay))); cellsNear(bx, bz, k => eachComp(k, h => cand.push(h, by))); cellsNear(cx, cz, k => eachComp(k, h => cand.push(h, cy)));
+          const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+          if (Math.abs(d) > 1e-9) {
+            const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - x0) / R - .5)), i1 = Math.min(NX - 1, Math.floor((Math.max(ax, bx, cx) - x0) / R - .5));
+            const j0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - z0) / R - .5)), j1 = Math.min(NZ - 1, Math.floor((Math.max(az, bz, cz) - z0) / R - .5));
+            for (let j = j0; j <= j1; j++) { const gz = z0 + (j + .5) * R; for (let i = i0; i <= i1; i++) { const gx = x0 + (i + .5) * R;
+              const l1 = ((bz - cz) * (gx - cx) + (cx - bx) * (gz - cz)) / d, l2 = ((cz - az) * (gx - cx) + (ax - cx) * (gz - cz)) / d, l3 = 1 - l1 - l2;
+              if (l1 < -.05 || l2 < -.05 || l3 < -.05) continue;
+              const y = l1 * ay + l2 * by + l3 * cy; eachComp(j * NX + i, h => cand.push(h, y));
+            } }
+          }
+          // smallest drop that clears every surface it would otherwise end up within `gap` of (chains through buried ones)
+          let need = 0, again = true;
+          while (again) { again = false; for (let q = 0; q < cand.length; q += 2) { const h = cand[q], y = cand[q + 1] - need; if (h > y - gap && h < y + WIN + need) { const nn = need + (y - (h - gap)); if (nn > need + 1e-5) { need = nn; again = true; } } } if (need > 1) break; }
+          if (need > 1) continue;   // deeply stacked: leave alone
+          if (need > 0) for (const v of [a, b, c]) if (gid[v] >= 0 && drop[gid[v]] < need) drop[gid[v]] = need;
+        }
+        let any = false;
+        for (let v = from; v < n; v++) { const dd = drop[gid[v]]; if (dd > 0) { p.setY(v, p.getY(v) - dd); moved.add(v); any = true; } }
+        if (!any) break;
+      }
+      p.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere(); return moved.size;
+    }
+    // lift decals above a surface raster
+    function liftAbove(g, ras, gap) {
+      const p = g.attributes.position; let moved = 0;
+      for (let v = 0; v < p.count; v++) { const x = p.getX(v), y = p.getY(v), z = p.getZ(v); let top = -Infinity;
+        cellsNear(x, z, k => { const h = ras[k]; if (h > y - WIN && h < y + gap && h > top) top = h; });
+        if (top + gap > y) { p.setY(v, top + gap); moved++; } }
+      p.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere(); return moved;
+    }
+    const out = report.antiFlicker = {};
+    const geo = name => { const m = layer(world, name); return m && m.geometry.attributes.position ? m.geometry : null; };
+    // 1. track: main asphalt fixed, decals lifted
+    const main = geo('MainTrack_Asphalt'), pitA = geo('PitLane_Asphalt');
+    const asph = new Float32Array(NX * NZ).fill(-Infinity);
+    if (main) { raster(main, tris(main), comp, 'min'); raster(main, tris(main), asph, 'max'); }
+    if (pitA) out.PitLane_Asphalt = pushDown(pitA, 0, undefined, .05);
+    if (pitA) raster(pitA, tris(pitA), asph, 'max');
+    for (const n of ['MainTrack_WhiteLines', 'PitLane_WhiteLines', 'StartFinish_Line', 'StartGrid_Boxes']) { const g = geo(n); if (g) out[n] = liftAbove(g, asph, .025); }
+    for (const n of ['PitLane_Asphalt', 'MainTrack_WhiteLines', 'PitLane_WhiteLines', 'StartFinish_Line', 'StartGrid_Boxes', 'MainTrack_Kerbs', 'PitLane_Kerbs', 'Env_Kerbs_Orange', 'Env_Kerbs_Green', 'Env_Kerbs_White', 'Env_Kerbs_Red']) { const g = geo(n); if (g) raster(g, tris(g), comp, 'min'); }
+    // 1b. shoulders: the asphalt was rebuilt to the traced edges, so in places a strip between the new edge and the old
+    // surfaces is covered by nothing but the terrain texture (saw-tooth wedges). Fill such strips (up to 4 m) with grey run-off.
+    const gm = layer(world, 'Env_GreyRunoff'), P = world.P;
+    if (gm && P && P.hwArr) {
+      const cover = new Float32Array(NX * NZ).fill(-Infinity), ter = new Float32Array(NX * NZ).fill(-Infinity);
+      for (const m of world.group.children) if (m.isMesh && /^(Env_|MainTrack_|PitLane_(Asphalt|Kerbs|WhiteLines)|StartFinish|StartGrid)/.test(m.name) && m.geometry.attributes.position) raster(m.geometry, tris(m.geometry), cover, 'max');
+      raster(terr.geometry, tris(terr.geometry), ter, 'max');
+      const cell = (x, z) => { const i = Math.floor((x - x0) / R), j = Math.floor((z - z0) / R); return i >= 0 && j >= 0 && i < NX && j < NZ ? j * NX + i : -1; };
+      const tri = [], STEP = .5, ROWS = 8;
+      const cfg = D.pavingColours, rc = new THREE.Color(cfg ? cfg.runoff : '#62656a');
+      for (const sg of [1, -1]) {
+        for (let i = 0; i + 1 < P.n; i++) {
+          const pt = q => { const k = i + q, hw = P.hwArr[k]; return [P.x[k], P.z[k], P.nx[k] * sg, P.nz[k] * sg, hw]; };
+          const A = pt(0), B = pt(1);
+          if (Math.hypot(B[0] - A[0], B[1] - A[1]) > 6) continue;
+          // edge height from the asphalt just inside the edge
+          const yIn = q => { const [x, z, nx, nz, hw] = q, k = cell(x + nx * (hw - .6), z + nz * (hw - .6)); return k >= 0 && asph[k] > -Infinity ? asph[k] : NaN; };
+          const ya = yIn(A), yb = yIn(B); if (!(ya === ya) || !(yb === yb)) continue;
+          let rows = 0, hit = false;
+          for (let r = 0; r < ROWS; r++) {
+            const off = (r + .5) * STEP, cx = (A[0] + B[0]) / 2 + (A[2] + B[2]) / 2 * ((A[4] + B[4]) / 2 + off), cz = (A[1] + B[1]) / 2 + (A[3] + B[3]) / 2 * ((A[4] + B[4]) / 2 + off), k = cell(cx, cz);
+            if (k < 0 || cover[k] > ter[k] - WIN) { hit = k >= 0; break; }  // reached another surface (one buried deep under the terrain does not count)
+            if (!(ter[k] > (ya + yb) / 2 - .3)) break;                       // ground falls away: no floating shelf
+            rows = r + 1;
+          }
+          if (!rows) continue;
+          if (hit) rows += 2;   // overlap 1 m onto the surface reached, so its ragged edge leaves no slivers (it is pushed under the fill)
+          const at = (q, y, o) => [q[0] + q[2] * (q[4] + o), y - .03 - .02 * Math.max(0, o), q[1] + q[3] * (q[4] + o)];
+          const o0 = -.3, o1 = rows * STEP;
+          const a0 = at(A, ya, o0), b0 = at(B, yb, o0), a1 = at(A, ya, o1), b1 = at(B, yb, o1);
+          for (const [u, v, w] of [[a0, b0, b1], [a0, b1, a1]]) {   // wind every triangle to face up (single-sided material)
+            const ny = (v[2] - u[2]) * (w[0] - u[0]) - (v[0] - u[0]) * (w[2] - u[2]);
+            if (ny >= 0) tri.push(u, v, w); else tri.push(u, w, v);
+          }
+        }
+      }
+      out.shoulderFillTriangles = tri.length / 3;
+      // terrain holes: the terrain was cut for the old (wider) pit-exit trench; enclosed holes with no surface at all
+      // (the island underside showed through) get ground at the height of the terrain around them, clear of the pit lane
+      const pitR = new Float32Array(NX * NZ).fill(-Infinity); if (pitA) raster(pitA, tris(pitA), pitR, 'max');
+      const pave = new THREE.Color(cfg ? cfg.paving : '#d6cbb3'), holeStart = tri.length;
+      const hasT = k => ter[k] > -Infinity, free = k => !hasT(k) && !(cover[k] > -Infinity);
+      const REACH = 16, holeY = new Float32Array(NX * NZ).fill(NaN);
+      for (let j = REACH; j < NZ - REACH; j++) for (let i = REACH; i < NX - REACH; i++) {
+        const k = j * NX + i; if (!free(k)) continue;
+        let nearPit = false; for (let b = -1; b <= 1 && !nearPit; b++) for (let a = -1; a <= 1; a++) if (pitR[(j + b) * NX + i + a] > -Infinity) { nearPit = true; break; }
+        if (nearPit) continue;
+        // enclosed: terrain on both sides along at least one of four axes (long thin holes along the trench count; the island's outer edge does not)
+        let ys = 0, yn = 0, enclosed = false;
+        for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+          const hit = sg => { for (let r = 1; r <= REACH; r++) { const kk = (j + dj * r * sg) * NX + i + di * r * sg; if (hasT(kk)) return [ter[kk], r]; if (pitR[kk] > -Infinity) return [-Infinity, r]; } return [NaN, 0]; };   // the pit trench bounds a hole too
+          const a = hit(1), b = hit(-1);
+          if (a[0] === a[0] && b[0] === b[0] && (a[0] > -Infinity || b[0] > -Infinity)) {
+            enclosed = true;   // inverse-distance weights; a pit-trench side gives no ground height
+            for (const [h, r] of [a, b]) if (h > -Infinity) { ys += h / r; yn += 1 / r; }
+          }
+        }
+        if (enclosed) holeY[k] = ys / yn;
+      }
+      // corner heights shared by neighbouring cells (no stair steps): mean of the defined cells around each corner
+      const cy = (i, j) => { let s2 = 0, n2 = 0; for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const k = (j + b) * NX + i + a, y = holeY[k]; if (y === y) { s2 += y; n2++; } } return s2 / n2; };
+      for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) { const y = holeY[j * NX + i]; if (!(y === y)) continue;
+        const xa = x0 + i * R, xb = xa + R, za = z0 + j * R, zb = za + R;
+        const A = [xa, cy(i, j), za], B = [xa, cy(i, j + 1), zb], Cc = [xb, cy(i + 1, j + 1), zb], Dd = [xb, cy(i + 1, j), za];
+        tri.push(A, B, Cc, A, Cc, Dd); }
+      out.terrainHoleFillTriangles = (tri.length - holeStart) / 3;
+      if (tri.length) {
+        const g = gm.geometry, at = g.attributes, keys = Object.keys(at), n0 = at.position.count, n1 = n0 + tri.length;
+        const ng = new THREE.BufferGeometry();
+        for (const key of keys) {
+          const src = at[key], isz = src.itemSize, arr = new Float32Array(n1 * isz); arr.set(src.array.subarray(0, n0 * isz));
+          for (let v = 0; v < tri.length; v++) { const [x, y, z] = tri[v], o = (n0 + v) * isz;
+            if (key === 'position') { arr[o] = x; arr[o + 1] = y; arr[o + 2] = z; }
+            else if (key === 'normal') { arr[o] = 0; arr[o + 1] = 1; arr[o + 2] = 0; }
+            else if (key === 'uv') { arr[o] = x / 4; arr[o + 1] = z / 4; }
+            else if (key === 'color') { const c = v >= holeStart ? pave : rc; arr[o] = c.r; arr[o + 1] = c.g; arr[o + 2] = c.b; if (isz === 4) arr[o + 3] = 1; }
+          }
+          ng.setAttribute(key, new THREE.BufferAttribute(arr, isz));
+        }
+        gm.geometry = ng;
+      }
+    }
+    // 2. traced surfaces, then the old ones they replaced, then the terrain
+    const order = ['Env_YasBlueRunoff', 'Env_SandPaving', 'Env_Gravel', 'Env_GreyRunoff', 'Env_Grass', 'Env_AltTrackAsphalt', 'Env_PitEntrySandGore'];
+    const TF = world.__yasTracedFrom || {};
+    const steps = [];
+    for (const n of order) steps.push([n, TF[n] || 0, undefined]);           // traced part
+    for (const n of order) if (TF[n]) steps.push([n, 0, TF[n]]);           // old part kept outside the traced zones
+    steps.push(['Terrain_Island', 0, undefined]);
+    for (const [n, from, to] of steps) {
+      const g = geo(n); if (!g) continue;
+      if (g.index && (from || to !== undefined)) continue;
+      const moved = pushDown(g, from, to, n === 'Terrain_Island' ? .06 : GAP);
+      out[n + (to !== undefined ? ' (old)' : '')] = moved;
+      if (n !== 'Terrain_Island') raster(g, tris(g, from, to), comp, 'min');
+    }
+  }
+
   window.__yasApplyFixes = function (world) {
     const report = {};
     recolourTerrain(world, report);
@@ -348,6 +545,7 @@
     // grass a deeper green, as on the 2026 imagery
     if (D.grassColour) { const m = layer(world, 'Env_Grass'); if (m) { m.material = m.material.clone(); m.material.color.set(D.grassColour); report.grassColour = D.grassColour; } }
     if (D.runoffColour) { const m = layer(world, D.runoffColour.layer); if (m) { m.material = m.material.clone(); m.material.color.setRGB(...D.runoffColour.linear); report.runoffColour = D.runoffColour.linear; } }
+    deFight(world, report);
     console.log('[yas] fix stage: ' + JSON.stringify(report));
     return report;
   };
