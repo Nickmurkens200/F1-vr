@@ -270,9 +270,38 @@
     const nearPit = (x, z, r) => { for (let q = 0; q < pitV.length; q += 2) if (Math.abs(pitV[q] - x) < r && Math.abs(pitV[q + 1] - z) < r && Math.hypot(pitV[q] - x, pitV[q + 1] - z) < r) return true; return false; };
     const t1Apex = (x, z) => { const [d, i] = world.nearest(x, z, 40); return i >= 120 && i <= 170 && d < 25 && !nearPit(x, z, 5); };
     const keepOld = { Env_YasBlueRunoff: (x, z) => keepSurf(x, z) && zoneDist(x, z) > 6 && !t1Apex(x, z) };
-    for (const name of ['Env_YasBlueRunoff', 'Env_GreyRunoff', 'Env_Grass', 'Env_AltTrackAsphalt', 'Env_PitEntrySandGore'])
-      rebuild(name, keepOld[name] || keepSurf, S[name] && S[name].pos, S[name] && name === 'Env_YasBlueRunoff' ? S[name].col : null, undefined, true, true,
-        name === 'Env_YasBlueRunoff' ? wideTri : null);
+    // outside Turn 1 (track points 95-200) the 2026 photos show the blue run-off reaching the track edge: the old grey
+    // between the track and the traced blue becomes blue (draped on the ground like the traced surfaces)
+    let t1Out = 0; for (const r of E.zones) for (const [x, z] of r) { const [d, i] = world.nearest(x, z, 60); if (i >= 120 && i <= 170 && d > hwAt(i) + 2) t1Out += Math.sign((x - P.x[i]) * P.nx[i] + (z - P.z[i]) * P.nz[i]); }
+    t1Out = Math.sign(t1Out);
+    const outsideT1 = (x, z) => { if (!t1Out || inZone(x, z)) return false; const [, i] = world.nearest(x, z, 60); if (i < 95 || i > 200) return false;
+      const sl = (x - P.x[i]) * P.nx[i] + (z - P.z[i]) * P.nz[i]; return Math.sign(sl) === t1Out && Math.abs(sl) < hwAt(i) + 35 && !nearPit(x, z, 3); };
+    keepOld.Env_GreyRunoff = (x, z) => keepSurf(x, z) && !outsideT1(x, z);
+    const toBlue = [], toBlueShade = [];
+    { const gmesh = layer(world, 'Env_GreyRunoff'); let g = gmesh && gmesh.geometry; if (g && g.index) g = g.toNonIndexed(); const gp = g && g.attributes.position;
+      if (gp) for (let t = 0; t < gp.count; t += 3) {
+        const cx = (gp.getX(t) + gp.getX(t + 1) + gp.getX(t + 2)) / 3, cz = (gp.getZ(t) + gp.getZ(t + 1) + gp.getZ(t + 2)) / 3;
+        if (keepSurf(cx, cz) && outsideT1(cx, cz) && [t, t + 1, t + 2].every(v => !keepOld.Env_GreyRunoff(gp.getX(v), gp.getZ(v))))
+          for (let v = t; v < t + 3; v++) { toBlue.push(gp.getX(v), gp.getZ(v), 0); toBlueShade.push(1); }
+      } }
+    // the traced grey polygon outside Turn 1 (page frame x 232-276, z -174 to -93) is blue on the 2026 photos: its
+    // triangles move to the blue run-off
+    const t1Grey = zones.find(q => Math.abs(q.x0 - 232.4) < 2 && Math.abs(q.x1 - 276.4) < 2 && Math.abs(q.z0 + 174.5) < 2 && Math.abs(q.z1 + 93.5) < 2);
+    if (t1Grey && S.Env_GreyRunoff) {
+      const src = S.Env_GreyRunoff.pos, keepG = [];
+      for (let k = 0; k < src.length; k += 9) {
+        const cx = (src[k] + src[k + 3] + src[k + 6]) / 3, cz = (src[k + 1] + src[k + 4] + src[k + 7]) / 3;
+        if (inRing(t1Grey.r, cx, cz)) { for (let q = 0; q < 9; q++) toBlue.push(q % 3 === 2 ? 0 : src[k + q]); toBlueShade.push(1, 1, 1); }
+        else for (let q = 0; q < 9; q++) keepG.push(src[k + q]);
+      }
+      S.Env_GreyRunoff = Object.assign({}, S.Env_GreyRunoff, { pos: keepG });
+    }
+    report.t1GreyToBlueTriangles = toBlue.length / 9;
+    for (const name of ['Env_YasBlueRunoff', 'Env_GreyRunoff', 'Env_Grass', 'Env_AltTrackAsphalt', 'Env_PitEntrySandGore']) {
+      let add = S[name] && S[name].pos, shade = S[name] && name === 'Env_YasBlueRunoff' ? S[name].col : null;
+      if (name === 'Env_YasBlueRunoff' && toBlue.length) { add = (add || []).concat(toBlue); shade = (shade || new Array((add.length - toBlue.length) / 3).fill(1)).concat(toBlueShade); }
+      rebuild(name, keepOld[name] || keepSurf, add, shade, undefined, true, true, name === 'Env_YasBlueRunoff' ? wideTri : null);
+    }
     rebuild('Env_SandPaving', () => false, S.Env_SandPaving && S.Env_SandPaving.pos, null, std('#d9c49c'));
     rebuild('Env_Gravel', () => false, S.Env_Gravel && S.Env_Gravel.pos, null, std('#c8ad7f', { roughness: 1 }));
     // kerbs away from the track edge (the page builds the edge kerbs): old generated ones are replaced entirely
@@ -557,6 +586,23 @@
             let S = Infinity; cellsNear(x, z, k => eachComp(k, h => { if (h > y - .8 && h < y + .8 && h < S) S = h; }));
             if (S < Infinity && y > S - .06) { p.setY(v, S - .06); moved++; } }
           p.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
+        }
+        // the tunnel roof is ground on the real circuit, not a white concrete slab: its upward faces near ground level take
+        // the paving colour (vertex colour relative to the concrete material), the walls stay concrete
+        const tm = layer(world, 'Turn1Tunnel_PortalsAndWalls');
+        if (tm && tm.geometry.attributes.position) {
+          let g = tm.geometry; if (g.index) { g = g.toNonIndexed(); tm.geometry = g; }
+          const p = g.attributes.position, col = new Float32Array(p.count * 3).fill(1), mc = tm.material.color, pv = new THREE.Color(D.pavingColours ? D.pavingColours.paving : '#d6cbb3');
+          const rr = Math.min(1, pv.r / Math.max(mc.r, 1e-3)), rg = Math.min(1, pv.g / Math.max(mc.g, 1e-3)), rb = Math.min(1, pv.b / Math.max(mc.b, 1e-3));
+          let roof = 0;
+          for (let t = 0; t + 2 < p.count; t += 3) {
+            const ax = p.getX(t), ay = p.getY(t), az = p.getZ(t), ux = p.getX(t + 1) - ax, uy = p.getY(t + 1) - ay, uz = p.getZ(t + 1) - az, wx = p.getX(t + 2) - ax, wy = p.getY(t + 2) - ay, wz = p.getZ(t + 2) - az;
+            const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, nl = Math.hypot(nx, ny, nz) || 1;
+            if (Math.abs(ny) / nl > .9 && Math.min(ay, ay + uy, ay + wy) > -1.2) { for (let q = 0; q < 3; q++) col.set([rr, rg, rb], (t + q) * 3); roof++; }
+          }
+          g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+          tm.material = tm.material.clone(); tm.material.vertexColors = true; tm.material.needsUpdate = true;
+          out.Turn1TunnelRoofTriangles = roof;
         }
         out.Turn1Tunnel = moved; continue;
       }
