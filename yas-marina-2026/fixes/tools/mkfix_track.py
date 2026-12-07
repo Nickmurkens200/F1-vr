@@ -26,6 +26,7 @@ kerbs=[[e['a_m'],e['b_m'], -e['side'], 0] for e in edge]   # page side: +1 = lef
 web=np.round(Q+np.array([OX,OZ]),3)
 out=dict(_doc="Track rebuilt to the user's QGIS traces (2026-12): centre line = midline of the traced asphalt edges (outer edge of the white lines), half width per point. Web-app coordinates (model + origin_offset). Kerbs = traced red/white flat kerbs along the track edge, [from m, to m, side (+1 left, -1 right), alt].",
   p=[float(v) for v in web.reshape(-1)], hw=[round(float(v),2) for v in hw], W=round(float(np.median(hw)),2), kerbs=kerbs, length_m=round(float(L),1))
-f='/home/user/F1-vr/yas-marina-2026/fixes/yas-fixes.json'; d=json.load(open(f)); d['track']=out; json.dump(d,open(f,'w'),indent=1)
+f='/home/user/F1-vr/yas-marina-2026/fixes/yas-fixes.json'; d=json.load(open(f)); old=d.get('track',{}); out.update({k:v for k,v in old.items() if k.startswith('pit') or k=='_pitDoc'}); d['track']=out;   # keep the traced pit lane (mkpit.py)
+ json.dump(d,open(f,'w'),indent=1)
 json.dump(dict(edge=edge,env=env),open('kerbs_split.json','w'),indent=1)
 print('W',out['W'],'L',out['length_m'],'pts',n)

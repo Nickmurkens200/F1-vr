@@ -206,7 +206,7 @@
     const barDist = (x, z) => { let best = Infinity; const cx = Math.floor(x / 10), cz = Math.floor(z / 10); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ax, az, bx, bz] of bk.get((cx + a) + ',' + (cz + b)) || []) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; let t = ((x - ax) * dx + (z - az) * dz) / l2; t = Math.max(0, Math.min(1, t)); best = Math.min(best, Math.hypot(ax + t * dx - x, az + t * dz - z)); } return best; };
 
     // rebuild a layer: keep old triangles where keep(cx, cz), then append new ones ([x, z, h] per vertex, optional per-vertex grey shade)
-    function rebuild(name, keep, add, shade, makeMat, flatUp = /^Env_/.test(name), edgeKeep = false) {
+    function rebuild(name, keep, add, shade, makeMat, flatUp = /^Env_/.test(name), edgeKeep = false, dropTri = null) {
       let mesh = layer(world, name);
       if (!mesh) { if (!add || !add.length) return; mesh = new THREE.Mesh(new THREE.BufferGeometry(), makeMat()); mesh.name = name; mesh.receiveShadow = true; world.group.add(mesh); }
       let g = mesh.geometry; if (g.index) g = g.toNonIndexed();
@@ -217,6 +217,7 @@
       if (gp) for (let t = 0; t < gp.count; t += 3) {
         const cx = (gp.getX(t) + gp.getX(t + 1) + gp.getX(t + 2)) / 3, cz = (gp.getZ(t) + gp.getZ(t + 1) + gp.getZ(t + 2)) / 3;
         // edgeKeep: a triangle is dropped only when its centre and all three corners are inside (no saw-tooth gaps at edges)
+        if (dropTri && dropTri(gp, t)) { dropped++; continue; }
         if (!keep(cx, cz) && (!edgeKeep || [t, t + 1, t + 2].every(v => !keep(gp.getX(v), gp.getZ(v))))) { dropped++; continue; }
         kept++;
         for (let v = t; v < t + 3; v++) {
@@ -252,24 +253,26 @@
     // run-off & ground surfaces: drop old triangles inside traced zones or on the asphalt
     const S = E.surfaces;
     const keepSurf = (x, z) => !inZone(x, z) && !onTrack(x, z, .3);
-    // pit-lane corridor: the old generated grey / grass strips along the pit lane and between it and the track are not in
-    // the traces (the satellite shows plain concrete there), so they go; the pit-lane asphalt points carry their track side
-    const pitPts = new Map(), pk = (x, z) => Math.floor(x / 8) + ',' + Math.floor(z / 8);
-    { const pm = layer(world, 'PitLane_Asphalt'), pp = pm && pm.geometry.attributes.position;
-      if (pp) for (let v = 0; v < pp.count; v++) { const x = pp.getX(v), z = pp.getZ(v), [, i] = world.nearest(x, z, 80); if (i < 0) continue;
-        const side = Math.sign((x - P.x[i]) * P.nx[i] + (z - P.z[i]) * P.nz[i]), kk = pk(x, z); if (!pitPts.has(kk)) pitPts.set(kk, []); pitPts.get(kk).push(x, z, side); } }
-    const inPitCorridor = (x, z) => {
-      let dp = Infinity, side = 0; const cx = Math.floor(x / 8), cz = Math.floor(z / 8);
-      for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) { const L = pitPts.get((cx + a) + ',' + (cz + b)); if (L) for (let q = 0; q < L.length; q += 3) { const d = Math.hypot(L[q] - x, L[q + 1] - z); if (d < dp) { dp = d; side = L[q + 2]; } } }
-      if (dp < 6) return true; if (dp > 30) return false;
-      const [, i] = world.nearest(x, z, 80); if (i < 0) return false;
-      const s = (x - P.x[i]) * P.nx[i] + (z - P.z[i]) * P.nz[i], dt = Math.abs(s) - hwAt(i);
-      return Math.sign(s) === side && dt > 0;   // pit side of the track, within 30 m of the pit lane (between or beyond it)
-    };
-    const keepOld = { Env_YasBlueRunoff: () => false,   // every blue run-off is traced: old generated blue (stripes, quay strips) goes
-      Env_GreyRunoff: (x, z) => keepSurf(x, z) && !inPitCorridor(x, z), Env_Grass: (x, z) => keepSurf(x, z) && !inPitCorridor(x, z) };
+    // old generated blue next to a traced blue run-off is a shard sticking out past the traced edge: it goes
+    // (the old blue lines along the pit exit lie well away from the traced run-offs and stay)
+    const zk = new Map(), zkey = (x, z) => Math.floor(x / 10) + ',' + Math.floor(z / 10);
+    E.zones.forEach(r => { for (let i = 0; i < r.length; i++) { const [ax, az] = r[i], [bx, bz] = r[(i + 1) % r.length]; const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 5));
+      for (let k = 0; k <= n; k++) { const kk = zkey(ax + (bx - ax) * k / n, az + (bz - az) * k / n); if (!zk.has(kk)) zk.set(kk, []); zk.get(kk).push([ax, az, bx, bz]); } } });
+    const zoneDist = (x, z) => { let best = Infinity; const cx = Math.floor(x / 10), cz = Math.floor(z / 10); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ax, az, bx, bz] of zk.get((cx + a) + ',' + (cz + b)) || []) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; let t = ((x - ax) * dx + (z - az) * dz) / l2; t = Math.max(0, Math.min(1, t)); best = Math.min(best, Math.hypot(ax + t * dx - x, az + t * dz - z)); } return best; };
+    // old blue that is kept is painted lines (long thin strips); a wide old blue triangle is a shard (e.g. inside Turn 1)
+    const wideTri = (gp, t) => { const P3 = [0, 1, 2].map(q => [gp.getX(t + q), gp.getZ(t + q)]);
+      const ar = Math.abs((P3[1][0] - P3[0][0]) * (P3[2][1] - P3[0][1]) - (P3[1][1] - P3[0][1]) * (P3[2][0] - P3[0][0]));
+      const L = Math.max(...[0, 1, 2].map(q => Math.hypot(P3[(q + 1) % 3][0] - P3[q][0], P3[(q + 1) % 3][1] - P3[q][1])));
+      return L > 0 && ar / L > 1.5; };   // height on the longest side over 1.5 m
+    // inside the Turn 1 apex (track points 120-170) the satellite shows grass and concrete: old blue there goes unless it is
+    // a line right beside the pit lane
+    const pitV = []; { const pm = layer(world, 'PitLane_Asphalt'), pp = pm && pm.geometry.attributes.position; if (pp) for (let v = 0; v < pp.count; v += 3) pitV.push(pp.getX(v), pp.getZ(v)); }
+    const nearPit = (x, z, r) => { for (let q = 0; q < pitV.length; q += 2) if (Math.abs(pitV[q] - x) < r && Math.abs(pitV[q + 1] - z) < r && Math.hypot(pitV[q] - x, pitV[q + 1] - z) < r) return true; return false; };
+    const t1Apex = (x, z) => { const [d, i] = world.nearest(x, z, 40); return i >= 120 && i <= 170 && d < 25 && !nearPit(x, z, 5); };
+    const keepOld = { Env_YasBlueRunoff: (x, z) => keepSurf(x, z) && zoneDist(x, z) > 6 && !t1Apex(x, z) };
     for (const name of ['Env_YasBlueRunoff', 'Env_GreyRunoff', 'Env_Grass', 'Env_AltTrackAsphalt', 'Env_PitEntrySandGore'])
-      rebuild(name, keepOld[name] || keepSurf, S[name] && S[name].pos, S[name] && name === 'Env_YasBlueRunoff' ? S[name].col : null, undefined, true, true);
+      rebuild(name, keepOld[name] || keepSurf, S[name] && S[name].pos, S[name] && name === 'Env_YasBlueRunoff' ? S[name].col : null, undefined, true, true,
+        name === 'Env_YasBlueRunoff' ? wideTri : null);
     rebuild('Env_SandPaving', () => false, S.Env_SandPaving && S.Env_SandPaving.pos, null, std('#d9c49c'));
     rebuild('Env_Gravel', () => false, S.Env_Gravel && S.Env_Gravel.pos, null, std('#c8ad7f', { roughness: 1 }));
     // kerbs away from the track edge (the page builds the edge kerbs): old generated ones are replaced entirely
@@ -541,8 +544,22 @@
     const steps = [];
     for (const n of order) steps.push([n, TF[n] || 0, undefined]);           // traced part
     for (const n of order) if (TF[n]) steps.push([n, 0, TF[n]]);           // old part kept outside the traced zones
+    steps.push(['Turn1Tunnel', 0, undefined]);
     steps.push(['Terrain_Island', 0, undefined]);
     for (const [n, from, to] of steps) {
+      if (n === 'Turn1Tunnel') {
+        // the Turn 1 tunnel's deck and wall tops sat up to 0.3 m above the run-off and asphalt laid over it and showed
+        // through them: every tunnel vertex near ground level is kept just under the surface above it
+        let moved = 0;
+        for (const tn of ['Turn1Tunnel_PortalsAndWalls', 'Turn1Tunnel_Interior']) {
+          const g = geo(tn); if (!g) continue; const p = g.attributes.position;
+          for (let v = 0; v < p.count; v++) { const x = p.getX(v), y = p.getY(v), z = p.getZ(v); if (y < -1.5) continue;
+            let S = Infinity; cellsNear(x, z, k => eachComp(k, h => { if (h > y - .8 && h < y + .8 && h < S) S = h; }));
+            if (S < Infinity && y > S - .06) { p.setY(v, S - .06); moved++; } }
+          p.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
+        }
+        out.Turn1Tunnel = moved; continue;
+      }
       const g = geo(n); if (!g) continue;
       if (g.index && (from || to !== undefined)) continue;
       const moved = pushDown(g, from, to, n === 'Terrain_Island' ? .06 : GAP);
