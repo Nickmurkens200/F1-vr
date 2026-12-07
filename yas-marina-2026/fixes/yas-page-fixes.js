@@ -252,8 +252,24 @@
     // run-off & ground surfaces: drop old triangles inside traced zones or on the asphalt
     const S = E.surfaces;
     const keepSurf = (x, z) => !inZone(x, z) && !onTrack(x, z, .3);
+    // pit-lane corridor: the old generated grey / grass strips along the pit lane and between it and the track are not in
+    // the traces (the satellite shows plain concrete there), so they go; the pit-lane asphalt points carry their track side
+    const pitPts = new Map(), pk = (x, z) => Math.floor(x / 8) + ',' + Math.floor(z / 8);
+    { const pm = layer(world, 'PitLane_Asphalt'), pp = pm && pm.geometry.attributes.position;
+      if (pp) for (let v = 0; v < pp.count; v++) { const x = pp.getX(v), z = pp.getZ(v), [, i] = world.nearest(x, z, 80); if (i < 0) continue;
+        const side = Math.sign((x - P.x[i]) * P.nx[i] + (z - P.z[i]) * P.nz[i]), kk = pk(x, z); if (!pitPts.has(kk)) pitPts.set(kk, []); pitPts.get(kk).push(x, z, side); } }
+    const inPitCorridor = (x, z) => {
+      let dp = Infinity, side = 0; const cx = Math.floor(x / 8), cz = Math.floor(z / 8);
+      for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) { const L = pitPts.get((cx + a) + ',' + (cz + b)); if (L) for (let q = 0; q < L.length; q += 3) { const d = Math.hypot(L[q] - x, L[q + 1] - z); if (d < dp) { dp = d; side = L[q + 2]; } } }
+      if (dp < 6) return true; if (dp > 30) return false;
+      const [, i] = world.nearest(x, z, 80); if (i < 0) return false;
+      const s = (x - P.x[i]) * P.nx[i] + (z - P.z[i]) * P.nz[i], dt = Math.abs(s) - hwAt(i);
+      return Math.sign(s) === side && dt > 0;   // pit side of the track, within 30 m of the pit lane (between or beyond it)
+    };
+    const keepOld = { Env_YasBlueRunoff: () => false,   // every blue run-off is traced: old generated blue (stripes, quay strips) goes
+      Env_GreyRunoff: (x, z) => keepSurf(x, z) && !inPitCorridor(x, z), Env_Grass: (x, z) => keepSurf(x, z) && !inPitCorridor(x, z) };
     for (const name of ['Env_YasBlueRunoff', 'Env_GreyRunoff', 'Env_Grass', 'Env_AltTrackAsphalt', 'Env_PitEntrySandGore'])
-      rebuild(name, keepSurf, S[name] && S[name].pos, S[name] && name === 'Env_YasBlueRunoff' ? S[name].col : null, undefined, true, true);
+      rebuild(name, keepOld[name] || keepSurf, S[name] && S[name].pos, S[name] && name === 'Env_YasBlueRunoff' ? S[name].col : null, undefined, true, true);
     rebuild('Env_SandPaving', () => false, S.Env_SandPaving && S.Env_SandPaving.pos, null, std('#d9c49c'));
     rebuild('Env_Gravel', () => false, S.Env_Gravel && S.Env_Gravel.pos, null, std('#c8ad7f', { roughness: 1 }));
     // kerbs away from the track edge (the page builds the edge kerbs): old generated ones are replaced entirely
