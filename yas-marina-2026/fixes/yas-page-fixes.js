@@ -269,7 +269,9 @@
     const pitV = []; { const pm = layer(world, 'PitLane_Asphalt'), pp = pm && pm.geometry.attributes.position; if (pp) for (let v = 0; v < pp.count; v += 3) pitV.push(pp.getX(v), pp.getZ(v)); }
     const nearPit = (x, z, r) => { for (let q = 0; q < pitV.length; q += 2) if (Math.abs(pitV[q] - x) < r && Math.abs(pitV[q + 1] - z) < r && Math.hypot(pitV[q] - x, pitV[q + 1] - z) < r) return true; return false; };
     const t1Apex = (x, z) => { const [d, i] = world.nearest(x, z, 40); return i >= 120 && i <= 170 && d < 25 && !nearPit(x, z, 5); };
-    const keepOld = { Env_YasBlueRunoff: (x, z) => keepSurf(x, z) && zoneDist(x, z) > 6 && !t1Apex(x, z) };
+    // and none over the pit-lane tunnel entrance (traced portals, page frame)
+    const nearEntry = (x, z) => Math.hypot(x - 263.6, z + 90.7) < 14;
+    const keepOld = { Env_YasBlueRunoff: (x, z) => keepSurf(x, z) && zoneDist(x, z) > 6 && !t1Apex(x, z) && !nearEntry(x, z) };
     // outside Turn 1 (track points 95-200) the 2026 photos show the blue run-off reaching the track edge: the old grey
     // between the track and the traced blue becomes blue (draped on the ground like the traced surfaces)
     let t1Out = 0; for (const r of E.zones) for (const [x, z] of r) { const [d, i] = world.nearest(x, z, 60); if (i >= 120 && i <= 170 && d > hwAt(i) + 2) t1Out += Math.sign((x - P.x[i]) * P.nx[i] + (z - P.z[i]) * P.nz[i]); }
@@ -525,7 +527,7 @@
       // terrain holes: the terrain was cut for the old (wider) pit-exit trench; enclosed holes with no surface at all
       // (the island underside showed through) get ground at the height of the terrain around them, clear of the pit lane
       const pitR = new Float32Array(NX * NZ).fill(-Infinity); if (pitA) raster(pitA, tris(pitA), pitR, 'max');
-      const pave = new THREE.Color(cfg ? cfg.paving : '#d6cbb3'), holeStart = tri.length;
+      const pave = new THREE.Color(cfg ? cfg.paving : '#d6cbb3').multiplyScalar(.72), holeStart = tri.length;   // toned to the terrain texture around it (lit flat, it read 17 % brighter)
       const hasT = k => ter[k] > -Infinity, free = k => !hasT(k) && !(cover[k] > -Infinity);
       const REACH = 16, holeY = new Float32Array(NX * NZ).fill(NaN);
       for (let j = REACH; j < NZ - REACH; j++) for (let i = REACH; i < NX - REACH; i++) {
@@ -543,6 +545,15 @@
           }
         }
         if (enclosed) holeY[k] = ys / yn;
+      }
+      // close the saw-tooth rim: grow the fill 1.5 m into cells only partly covered (under the terrain's cut edge, or up to the
+      // pit trench), so the island's underside no longer shows between the fill and its neighbours
+      for (let pass = 0; pass < 3; pass++) {
+        const add = [];
+        for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) { const k = j * NX + i; if (holeY[k] === holeY[k] || pitR[k] > -Infinity) continue;
+          let s3 = 0, n3 = 0; for (const kk of [k - 1, k + 1, k - NX, k + NX]) { const y = holeY[kk]; if (y === y) { s3 += y; n3++; } }
+          if (n3) add.push(k, s3 / n3); }
+        for (let q = 0; q < add.length; q += 2) holeY[add[q]] = add[q + 1];
       }
       // corner heights shared by neighbouring cells (no stair steps): mean of the defined cells around each corner
       const cy = (i, j) => { let s2 = 0, n2 = 0; for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const k = (j + b) * NX + i + a, y = holeY[k]; if (y === y) { s2 += y; n2++; } } return s2 / n2; };
