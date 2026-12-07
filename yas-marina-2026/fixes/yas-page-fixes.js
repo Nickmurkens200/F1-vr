@@ -603,6 +603,56 @@
         const tm = layer(world, 'Turn1Tunnel_PortalsAndWalls');
         if (tm && tm.geometry.attributes.position) {
           let g = tm.geometry; if (g.index) { g = g.toNonIndexed(); tm.geometry = g; }
+          // 2026 photo of the ramp: smooth sand-coloured concrete walls with steel railings along their tops
+          tm.material = tm.material.clone(); tm.material.color.set('#e4cca4');
+          const railStart = g.attributes.position.count;
+          { const pit = D.track && D.track.pit, wp = g.attributes.position;
+            if (pit) {
+              const m = pit.length / 2, px = k => pit[2 * k], pz = k => pit[2 * k + 1];
+              // wall vertices binned by nearest pit point and side
+              const bins = new Map();
+              for (let v = 0; v < wp.count; v++) { const x = wp.getX(v), y = wp.getY(v), z = wp.getZ(v); let best = Infinity, bk = -1;
+                for (let k = 280; k < Math.min(m, 410); k++) { const d = (px(k) - x) ** 2 + (pz(k) - z) ** 2; if (d < best) { best = d; bk = k; } }
+                if (bk < 0 || best > 100) continue;
+                const k2 = Math.min(m - 1, bk + 1), k1 = Math.max(0, bk - 1); let tx = px(k2) - px(k1), tz = pz(k2) - pz(k1); const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+                const lat = (x - px(bk)) * tz - (z - pz(bk)) * tx, key = bk + ':' + Math.sign(lat);
+                if (!bins.has(key)) bins.set(key, { top: -Infinity, low: Infinity, inner: Infinity, nx: tz * Math.sign(lat), nz: -tx * Math.sign(lat), k: bk });
+                const b = bins.get(key); b.top = Math.max(b.top, y); b.low = Math.min(b.low, y); }
+                  // inner face at the top: smallest lateral distance among the top vertices of each bin
+              for (let v = 0; v < wp.count; v++) { const x = wp.getX(v), y = wp.getY(v), z = wp.getZ(v); let best = Infinity, bk = -1;
+                for (let k = 280; k < Math.min(m, 410); k++) { const d = (px(k) - x) ** 2 + (pz(k) - z) ** 2; if (d < best) { best = d; bk = k; } }
+                if (bk < 0 || best > 100) continue;
+                for (const sg of [1, -1]) { const b = bins.get(bk + ':' + sg); if (!b || y < b.top - .25) continue; const lat = (x - px(bk)) * b.nx + (z - pz(bk)) * b.nz; if (lat > 0 && lat < b.inner) b.inner = lat; } }
+              const pos = [], nrm = [];
+              const box = (A, B, s) => {   // square bar from A to B
+                let dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2]; const L = Math.hypot(dx, dy, dz) || 1; dx /= L; dy /= L; dz /= L;
+                let ux = -dz, uz = dx, uy = 0; let ul = Math.hypot(ux, uz); if (ul < 1e-6) { ux = 1; uz = 0; ul = 1; } ux /= ul; uz /= ul;
+                const vx = dy * uz - dz * uy, vy = dz * ux - dx * uz, vz = dx * uy - dy * ux;
+                const c = (P, a, b) => [P[0] + (ux * a + vx * b) * s, P[1] + (uy * a + vy * b) * s, P[2] + (uz * a + vz * b) * s];
+                const ring = P => [c(P, -1, -1), c(P, 1, -1), c(P, 1, 1), c(P, -1, 1)], ra = ring(A), rb = ring(B);
+                for (let q = 0; q < 4; q++) { const a0 = ra[q], a1 = ra[(q + 1) % 4], b0 = rb[q], b1 = rb[(q + 1) % 4];
+                  const mx = (a0[0] + a1[0]) / 2 - A[0], my = (a0[1] + a1[1]) / 2 - A[1], mz = (a0[2] + a1[2]) / 2 - A[2], ml = Math.hypot(mx, my, mz) || 1;
+                  for (const P of [a0, a1, b1, a0, b1, b0]) { pos.push(...P); nrm.push(mx / ml, my / ml, mz / ml); } }
+              };
+              for (const sg of [1, -1]) {
+                let prev = null;
+                for (let k = 280; k < Math.min(m, 410); k++) {
+                  const b = bins.get(k + ':' + sg);
+                  if (!b || !(b.inner < 8) || b.top - b.low < .9) { prev = null; continue; }   // only where the wall holds back a drop
+                  const off = b.inner + .2, base = [px(k) + b.nx * off, b.top, pz(k) + b.nz * off];
+                  box(base, [base[0], base[1] + 1.1, base[2]], .03);   // post
+                  if (prev) for (const h of [1.1, .55]) box([prev[0], prev[1] + h, prev[2]], [base[0], base[1] + h, base[2]], .025);   // top and middle rails
+                  prev = base;
+                }
+              }
+              if (pos.length) {
+                const n0 = wp.count, n1 = n0 + pos.length / 3, ng = new THREE.BufferGeometry();
+                for (const key of Object.keys(g.attributes)) { const src = g.attributes[key], isz = src.itemSize, arr = new Float32Array(n1 * isz); arr.set(src.array.subarray(0, n0 * isz));
+                  if (key === 'position') arr.set(pos, n0 * 3); else if (key === 'normal') arr.set(nrm, n0 * 3);
+                  ng.setAttribute(key, new THREE.BufferAttribute(arr, isz)); }
+                g = ng; tm.geometry = g; out.Turn1TunnelRailingTriangles = pos.length / 9;
+              }
+            } }
           const p = g.attributes.position, col = new Float32Array(p.count * 3).fill(1), mc = tm.material.color, pv = new THREE.Color(D.pavingColours ? D.pavingColours.paving : '#d6cbb3');
           const rr = Math.min(1, pv.r / Math.max(mc.r, 1e-3)), rg = Math.min(1, pv.g / Math.max(mc.g, 1e-3)), rb = Math.min(1, pv.b / Math.max(mc.b, 1e-3));
           let roof = 0;
@@ -611,8 +661,10 @@
             const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, nl = Math.hypot(nx, ny, nz) || 1;
             if (Math.abs(ny) / nl > .9 && Math.min(ay, ay + uy, ay + wy) > -1.2) { for (let q = 0; q < 3; q++) col.set([rr, rg, rb], (t + q) * 3); roof++; }
           }
+          const metal = new THREE.Color('#8d949c');   // railings: brushed steel
+          for (let v = railStart; v < p.count; v++) col.set([Math.min(1, metal.r / Math.max(mc.r, 1e-3)), Math.min(1, metal.g / Math.max(mc.g, 1e-3)), Math.min(1, metal.b / Math.max(mc.b, 1e-3))], v * 3);
           g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-          tm.material = tm.material.clone(); tm.material.vertexColors = true; tm.material.needsUpdate = true;
+          tm.material.vertexColors = true; tm.material.needsUpdate = true;
           out.Turn1TunnelRoofTriangles = roof;
         }
         out.Turn1Tunnel = moved; continue;
